@@ -215,7 +215,7 @@ flowchart LR
 | Hotfix-Branch | `hotfix/X.Y.Z` ab dem Tag, der auf prod läuft. Tag `vX.Y.Z` auf diesem Branch. |
 | Rückführung | Hotfix-Branch per PR nach main mergen, bevor der nächste Release nach prod geht |
 | Offener Release ohne Fix | darf nicht nach prod: Cherry-Pick in neuen PATCH-Release oder nächsten Release abwarten |
-| Abgelehnter Release | bekommt das GitHub-Label/den Vermerk „abgelehnt“, Tag bleibt (nie überschreiben) |
+| Abgelehnter Release | bekommt den Vermerk „abgelehnt“ ([TESTING.md, Kap. 13](TESTING.md#13-freigabe-nach-prod)), Tag bleibt (nie überschreiben) |
 
 ### Hotfix-Weg
 
