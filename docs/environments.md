@@ -42,9 +42,18 @@ Einen Fehler auf staging merkt das Team (Smoke-Test, Abnahme), einen auf prod me
 **Genügt manchmal eine Umgebung?** Ja: bei einem Prototyp, einer Schulübung ohne echte Nutzende oder wenn ein Ausfall
 niemandem schadet. Bisher war das bei TicTacTest so.
 
-### Ergebnisse aus dem Plenum
+### Zusammenfassung
 
-> _Nach der Plenumsdiskussion ergänzen (drei wichtigste Gründe der Klasse, eine Sache, die komplizierter wird)._
+Die drei wichtigsten Gründe für mehrere Umgebungen:
+1. **Fehler finden, bevor Spielende sie sehen:** Ein Release wird auf staging abgenommen, prod bleibt solange
+   unverändert.
+2. **Realistisch prüfen:** staging hat denselben Aufbau wie prod (Server, nginx, ttyd, Deployment). Fehler im
+   Zusammenspiel fallen dort auf, lokal nicht.
+3. **Sicher zurück:** Weil prod nur abgenommene Releases bekommt, gibt es immer eine bekannte gute Version für einen
+   Rollback.
+
+Was dadurch am meisten komplizierter wird: **verschiedene Versionen gleichzeitig.** Man muss jederzeit wissen,
+welche Version wo läuft, und Hotfixes brauchen einen eigenen Weg (Szenario C).
 
 ## 2. Umgebungsmatrix
 
@@ -67,7 +76,13 @@ niemandem schadet. Bisher war das bei TicTacTest so.
 | _eigene Zeile:_ Wer merkt einen Ausfall? | Entwickler sofort | Smoke-Test nach Deployment, Team | Smoke-Test, Spielende; konzeptionell Monitoring/Alarm **K** |
 | _eigene Zeile:_ Kosten / Laufzeit | keine | läuft nur während der Lab-Session nötig | soll immer laufen (im Lab nicht möglich, Session endet) **K** |
 
-> _Vergleich mit einer anderen Gruppe: nach dem Plenum ergänzen._
+**Strittige Punkte und Entscheid:**
+- _Gleiche Grösse für staging und prod?_ Für echte Produktionsnähe müsste staging gleich gross sein. Im Lab genügt
+  `t2.micro` für beide, darum ist die Frage hier nur konzeptionell.
+- _SSH auf staging?_ Erlaubt (nur eigene IP), weil man dort Fehler suchen muss. Auf prod nicht, dort reichen SSM und
+  `journalctl`.
+- _Darf staging jederzeit abgebaut werden?_ Ja, solange gerade keine Abnahme läuft. Ein Wiederaufbau dauert mit
+  `tofu apply` und `deploy` wenige Minuten.
 
 **Was muss auf staging und prod gleich sein?** Das Artefakt (gleiche SHA-256), Amazon Linux 2023, Corretto 25,
 ttyd 1.7.7 mit Prüfsumme, nginx-Konfiguration, `setup.sh`, Ports und Security Group, Ablauf des Deployments.
