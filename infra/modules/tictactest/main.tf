@@ -1,25 +1,11 @@
+# Modul: alle Ressourcen einer TicTacTest-Umgebung. Sie sind nur hier beschrieben, staging und prod
+# (infra/envs/*) rufen dieses Modul mit eigenem Namen auf.
 terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
-  }
-}
-
-# Provider: verbindet OpenTofu mit AWS. Die Zugangsdaten kommen aus ~/.aws/credentials, nicht aus dem Code.
-provider "aws" {
-  region = var.region
-}
-
-# Aktuelles Amazon Linux 2023 Image suchen (statt eine AMI-ID fest einzutragen)
-data "aws_ami" "amazon_linux" {
-  most_recent = true
-  owners      = ["amazon"]
-
-  filter {
-    name   = "name"
-    values = ["al2023-ami-*-x86_64"]
   }
 }
 
@@ -31,13 +17,13 @@ data "aws_iam_instance_profile" "lab" {
 
 # Nur der oeffentliche Schluessel geht zu AWS, der private bleibt auf dem eigenen Rechner
 resource "aws_key_pair" "tictactest" {
-  key_name   = "tictactest"
+  key_name   = "tictactest-${var.environment}"
   public_key = file(pathexpand(var.public_key_path))
 }
 
 # Firewall: nur das Noetigste rein, raus ist alles erlaubt (Pakete, GitHub-Release-Download, SSM)
 resource "aws_security_group" "tictactest" {
-  name        = "tictactest"
+  name        = "tictactest-${var.environment}"
   description = "Web-Konsole fuer TicTacTest"
 
   # nginx: Frontend, Terminal (/tty/) und Versionsabfrage fuer alle Spieler
@@ -64,10 +50,20 @@ resource "aws_security_group" "tictactest" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
+
+  tags = {
+    Name = "tictactest-${var.environment}"
+  }
+
+  # Neuer Name = neue Security Group. Zuerst die neue anlegen und der Instanz zuweisen, dann die alte loeschen
+  # (eine Security Group, die noch an einer Instanz haengt, kann AWS nicht loeschen).
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_instance" "tictactest" {
-  ami                    = data.aws_ami.amazon_linux.id
+  ami                    = var.ami_id
   instance_type          = var.instance_type
   key_name               = aws_key_pair.tictactest.key_name
   vpc_security_group_ids = [aws_security_group.tictactest.id]
@@ -85,7 +81,13 @@ resource "aws_instance" "tictactest" {
   user_data_replace_on_change = true
 
   tags = {
-    Name = "tictactest"
+    Name = "tictactest-${var.environment}"
+  }
+
+  # Der Schluessel wird nur beim ersten Start eingetragen. Das Umbenennen des Key-Pairs (tictactest ->
+  # tictactest-staging) soll die laufende staging-Instanz nicht ersetzen (siehe docs/environments.md).
+  lifecycle {
+    ignore_changes = [key_name]
   }
 }
 
@@ -93,4 +95,8 @@ resource "aws_instance" "tictactest" {
 resource "aws_eip" "tictactest" {
   instance = aws_instance.tictactest.id
   domain   = "vpc"
+
+  tags = {
+    Name = "tictactest-${var.environment}"
+  }
 }

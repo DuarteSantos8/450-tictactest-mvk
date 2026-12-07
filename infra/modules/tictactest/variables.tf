@@ -1,7 +1,12 @@
-variable "region" {
-  description = "AWS-Region (im Learner Lab us-east-1)"
+variable "environment" {
+  description = "Name der Umgebung (staging oder prod), steht in allen Namen"
   type        = string
-  default     = "us-east-1"
+}
+
+variable "ami_id" {
+  description = "Amazon Linux 2023 Image. Fest, damit staging und prod dasselbe Betriebssystem haben"
+  type        = string
+  default     = "ami-0d5270c32e114c291"
 }
 
 variable "instance_type" {
@@ -11,9 +16,8 @@ variable "instance_type" {
 }
 
 variable "public_key_path" {
-  description = "Pfad zum oeffentlichen SSH-Schluessel (der private Schluessel bleibt lokal)"
+  description = "Pfad zum oeffentlichen SSH-Schluessel, pro Umgebung ein eigener (der private bleibt lokal)"
   type        = string
-  default     = "~/.ssh/tictactest.pub"
 }
 
 variable "ssh_cidr" {

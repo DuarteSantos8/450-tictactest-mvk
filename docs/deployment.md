@@ -13,12 +13,15 @@ Browser ── http://<IP>/ ── nginx ─┬─ /                     Fronten
 
 ## Infrastruktur (`infra/`)
 
+Seit Auftrag 324-2 gibt es zwei Umgebungen, staging und prod (siehe [environments.md](environments.md#5-umsetzung-staging-und-prod-auftrag-324-2)).
+
 | Datei | Inhalt |
 |---|---|
-| `main.tf` | Instanz mit `LabInstanceProfile`, Elastic IP, Security Group, Key-Pair |
-| `setup.sh` | `user_data`: Einrichtung beim ersten Start (Java, ttyd, nginx, Dienst, `config.js`, Deploy-Skript) |
-| `variables.tf` | Region, Instanztyp, ttyd-Version + Prüfsumme, GitHub-Repo |
-| `outputs.tf` | URLs und Instanz-ID (siehe unten) |
+| `modules/tictactest/main.tf` | Instanz mit `LabInstanceProfile`, Elastic IP, Security Group, Key-Pair |
+| `modules/tictactest/setup.sh` | `user_data`: Einrichtung beim ersten Start (Java, ttyd, nginx, Dienst, `config.js`, Deploy-Skript) |
+| `modules/tictactest/variables.tf` | Umgebung, AMI, Instanztyp, ttyd-Version + Prüfsumme, GitHub-Repo |
+| `modules/tictactest/outputs.tf` | URLs und Instanz-ID (siehe unten) |
+| `envs/staging/`, `envs/prod/` | Provider und Aufruf des Moduls pro Umgebung, eigener State |
 
 | Anforderung | Umsetzung |
 |---|---|
@@ -98,8 +101,8 @@ Nachteil von SSM: Der Befehl läuft asynchron, man muss auf das Ergebnis warten 
 # 0. Credentials aus dem Learner Lab (AWS Details → AWS CLI) nach ~/.aws/credentials kopieren
 aws sts get-caller-identity
 
-# 1. Infrastruktur (nur wenn sie sich ändert)
-cd infra
+# 1. Infrastruktur (nur wenn sie sich ändert), hier staging
+cd infra/envs/staging
 tofu init
 tofu apply
 I=$(tofu output -raw instance_id)
@@ -278,8 +281,8 @@ damit man keine Befehle einschleusen kann.
 | Nach `tofu destroy` + `tofu apply` | Neue `INSTANCE_ID` und `APP_URL` aus `tofu output` in den GitHub Variables eintragen, dann `deploy` mit der aktuellen Version. Die README-URL ändert sich, weil die Elastic IP neu ist. |
 
 ```bash
-gh variable set INSTANCE_ID --body "$(tofu -chdir=infra output -raw instance_id)"
-gh variable set APP_URL     --body "http://$(tofu -chdir=infra output -raw public_ip)"
+gh variable set INSTANCE_ID --body "$(tofu -chdir=infra/envs/staging output -raw instance_id)"
+gh variable set APP_URL     --body "http://$(tofu -chdir=infra/envs/staging output -raw public_ip)"
 gh workflow run deploy -f version=1.1.1
 ```
 

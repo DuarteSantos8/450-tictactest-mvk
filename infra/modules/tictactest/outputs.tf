@@ -25,5 +25,5 @@ output "public_ip" {
 
 output "ssh_command" {
   description = "Befehl fuer den SSH-Login (nur zur Fehlersuche)"
-  value       = "ssh -i ~/.ssh/tictactest ec2-user@${aws_eip.tictactest.public_ip}"
+  value       = "ssh -i ${trimsuffix(var.public_key_path, ".pub")} ec2-user@${aws_eip.tictactest.public_ip}"
 }
