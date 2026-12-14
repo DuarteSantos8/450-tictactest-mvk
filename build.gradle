@@ -42,7 +42,7 @@ run {
 
 test {
 	useJUnitPlatform {
-		excludeTags 'e2e' // die E2E-Tests laufen im eigenen Task e2eTest
+		excludeTags 'e2e', 'environment' // E2E-Tests und Umgebungspruefungen laufen in eigenen Tasks
 	}
 	finalizedBy jacocoTestReport // Report immer nach den Tests erzeugen
 }
@@ -58,6 +58,19 @@ tasks.register('e2eTest', Test) {
 		includeTags 'e2e'
 	}
 	shouldRunAfter test
+}
+
+// Umgebungspruefungen gegen eine deployte Umgebung (Tag "environment"), nicht Teil von check.
+// TARGET_ENV=staging APP_URL=http://1.2.3.4 ./gradlew environmentTest -> Report unter build/reports/tests/environmentTest
+tasks.register('environmentTest', Test) {
+	description = 'Checks a deployed environment (TARGET_ENV, APP_URL).'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'environment'
+	}
+	outputs.upToDateWhen { false } // die Umgebung kann sich aendern, also immer ausfuehren
 }
 
 jacoco {
@@ -92,7 +105,7 @@ pitest {
 	pitestVersion = '1.30.1'
 	junit5PluginVersion = '1.2.3'
 	targetClasses = ['ch.bbw.m450.tictactoe.*']
-	excludedGroups = ['e2e'] // Mutation Testing nur mit den Unit-Tests
+	excludedGroups = ['e2e', 'environment'] // Mutation Testing nur mit den Unit-Tests
 	outputFormats = ['HTML', 'XML']
 	mutationThreshold = 90 // Build schlaegt fehl, wenn weniger als 90 % der Mutanten erkannt werden
 	timestampedReports = false

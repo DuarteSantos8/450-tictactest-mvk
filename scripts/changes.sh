@@ -1,36 +1,38 @@
 #!/bin/bash
-# Findet heraus, ob sich Backend und/oder Frontend seit dem letzten Release-Tag geaendert haben.
-# Aufruf: scripts/changes.sh v1.2.0   -> gibt "backend=true|false" und "frontend=true|false" aus
-# Verglichen wird mit dem vorherigen Release-Tag, nicht mit dem letzten Commit (ein Release kann viele Commits haben).
+# Hat sich ein Teil zwischen der Version, die in der Umgebung laeuft, und der neuen Version geaendert?
+# Aufruf: scripts/changes.sh backend|frontend VON NACH   (Versionen ohne v, z.B. 1.2.0 1.3.0) -> true|false
+# VON kommt aus der Umgebung (/backend/version.txt bzw. /version.txt), nicht vom vorherigen Tag:
+# staging und prod koennen verschiedene Versionen haben (abgelehnter Release, Hotfix).
 set -euo pipefail
-TAG="$1"
+PART="$1"
+FROM="$2"
+TO="$3"
 
-# vorheriger Release-Tag (nur v*, andere Tags wie backup/* zaehlen nicht)
-if ! PREVIOUS=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null); then
-  # allererster Release: es gibt nichts zum Vergleichen, also alles deployen
-  echo "kein vorheriger Release, alles wird deployt" >&2
-  echo "backend=true"
-  echo "frontend=true"
+# nichts deployt oder unbekannte Version (z.B. neue Instanz): alles deployen
+if [ -z "$FROM" ] || ! git rev-parse -q --verify "refs/tags/v$FROM" > /dev/null; then
+  echo "laufende Version '$FROM' unbekannt, $PART wird deployt" >&2
+  echo true
   exit 0
 fi
-echo "vergleiche $PREVIOUS..$TAG" >&2
-git diff --name-only "$PREVIOUS" "$TAG" >&2
+echo "$PART: vergleiche v$FROM..v$TO" >&2
 
-# Backend = alles, was ins JAR kommt
-BACKEND=false
-if [ -n "$(git diff --name-only "$PREVIOUS" "$TAG" -- src/main settings.gradle gradle)" ]; then
-  BACKEND=true
+if [ "$PART" = backend ]; then
+  # Backend = alles, was ins JAR kommt
+  if [ -n "$(git diff --name-only "v$FROM" "v$TO" -- src/main settings.gradle gradle)" ]; then
+    echo true
+    exit 0
+  fi
+  # build.gradle zaehlt nur, wenn sich mehr als die Versionsnummer geaendert hat (die aendert sich bei jedem Release)
+  if git diff -U0 "v$FROM" "v$TO" -- build.gradle | grep '^[+-][^+-]' | grep -qv "^[+-]version = "; then
+    echo true
+    exit 0
+  fi
+  echo false
+else
+  # Frontend = der Ordner frontend/
+  if [ -n "$(git diff --name-only "v$FROM" "v$TO" -- frontend)" ]; then
+    echo true
+  else
+    echo false
+  fi
 fi
-# build.gradle zaehlt nur, wenn sich mehr als die Versionsnummer geaendert hat (die aendert sich bei jedem Release)
-if git diff -U0 "$PREVIOUS" "$TAG" -- build.gradle | grep '^[+-][^+-]' | grep -qv "^[+-]version = "; then
-  BACKEND=true
-fi
-
-# Frontend = der Ordner frontend/ (config.js kommt nicht ins Archiv, zaehlt aber trotzdem als Frontend-Code)
-FRONTEND=false
-if [ -n "$(git diff --name-only "$PREVIOUS" "$TAG" -- frontend)" ]; then
-  FRONTEND=true
-fi
-
-echo "backend=$BACKEND"
-echo "frontend=$FRONTEND"

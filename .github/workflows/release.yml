@@ -2,6 +2,7 @@ name: release
 
 # Ein Release startet NUR, wenn ein Tag wie v1.0.0 gepusht wird.
 # Ein normaler Push auf main loest keinen Release aus. Ablauf siehe RELEASE.md.
+# Danach wird der Release automatisch nach staging deployt (Job staging).
 on:
   push:
     tags:
@@ -23,6 +24,8 @@ jobs:
     permissions:
       contents: write # zum Erstellen des GitHub Releases
       packages: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
     steps:
       # 1. Repository auschecken (ganze History, damit wir pruefen koennen, ob der Tag auf main liegt)
       - uses: actions/checkout@v7
@@ -40,6 +43,7 @@ jobs:
 
       # 3. Bedingungen pruefen, bevor irgendetwas veroeffentlicht wird
       - name: Release-Bedingungen pruefen
+        id: check
         run: |
           VERSION=$(./gradlew properties -q | grep '^version:' | cut -d' ' -f2)
           echo "Tag: ${GITHUB_REF_NAME}  |  Version im build.gradle: ${VERSION}"
@@ -50,9 +54,15 @@ jobs:
             exit 1
           fi
 
-          # Der Commit vom Tag muss auf main sein (nur freigegebene Aenderungen)
-          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
-            echo "::error::Der Commit ${GITHUB_SHA} ist nicht auf main"
+          # Der Commit vom Tag muss auf main sein (nur freigegebene Aenderungen),
+          # oder auf einem Hotfix-Branch (ab dem Tag, der auf prod laeuft, siehe docs/deployment.md)
+          if git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "LATEST=true" >> "$GITHUB_ENV"
+          elif grep -q "origin/hotfix/" <<< "$(git branch -r --contains "${GITHUB_SHA}")"; then
+            # ein Hotfix fuer eine aeltere Version ist nicht der neuste Release
+            echo "LATEST=false" >> "$GITHUB_ENV"
+          else
+            echo "::error::Der Commit ${GITHUB_SHA} ist weder auf main noch auf einem hotfix/-Branch"
             exit 1
           fi
 
@@ -64,6 +74,7 @@ jobs:
             exit 1
           fi
 
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "JAR=tictactest-${VERSION}.jar" >> "$GITHUB_ENV"
           echo "FRONTEND=tictactest-frontend-${VERSION}.zip" >> "$GITHUB_ENV"
@@ -126,67 +137,21 @@ jobs:
           name: TicTacTest ${{ github.ref_name }}
           body_path: release-notes.md
           fail_on_unmatched_files: true # Fehler, falls das JAR fehlt
+          make_latest: ${{ env.LATEST }}
           files: |
             build/libs/${{ env.JAR }}
             build/libs/${{ env.JAR }}.sha256
             build/libs/${{ env.FRONTEND }}
             build/libs/${{ env.FRONTEND }}.sha256
 
-  # Deployment nach dem Release: nur die Teile, die sich seit dem letzten Release geaendert haben.
-  # Deployt werden die Assets aus dem Release (die Instanz laedt sie vom GitHub-Release), nichts wird neu gebaut.
-  deploy:
+  # Jeder Release geht automatisch nach staging (nur die geaenderten Teile, siehe deploy-env.yml).
+  # Nach prod kommt er nur mit dem Workflow deploy (Gates + Freigabe).
+  staging:
     needs: release
-    runs-on: ubuntu-latest
-    # Jeder Release geht automatisch nach staging. INSTANCE_ID und APP_URL kommen aus dem Environment staging.
-    environment:
-      name: staging
-      url: ${{ vars.APP_URL }}
-    defaults:
-      run:
-        shell: bash # mit pipefail: schlaegt changes.sh fehl, schlaegt auch der Schritt fehl (trotz tee)
-    # nie zwei Deployments gleichzeitig in dieselbe Umgebung (gleiche Gruppe wie im manuellen deploy.yml)
-    concurrency:
-      group: deploy-staging
-      cancel-in-progress: false
-    env:
-      # Learner-Lab-Credentials (laufen nach jeder Session ab, siehe docs/deployment.md)
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
-      AWS_DEFAULT_REGION: us-east-1
-      # nicht geheim, kommen aus "tofu output" und stehen als Variables im Environment staging
-      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
-      APP_URL: ${{ vars.APP_URL }}
-    steps:
-      # ganze History mit Tags, damit wir mit dem vorherigen Release-Tag vergleichen koennen
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Geaenderte Teile seit dem letzten Release ermitteln
-        id: changes
-        run: scripts/changes.sh "${GITHUB_REF_NAME}" | tee -a "$GITHUB_OUTPUT"
-
-      # Abgelaufene Credentials frueh und mit klarer Meldung erkennen
-      - name: AWS-Zugang pruefen
-        if: steps.changes.outputs.backend == 'true' || steps.changes.outputs.frontend == 'true'
-        run: |
-          # sts get-caller-identity reicht nicht: alte Lab-Credentials funktionieren dafuer noch,
-          # alles andere sperrt das Lab (Policy voc-cancel-cred). Darum eine echte SSM-Abfrage.
-          if ! aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$INSTANCE_ID" > /dev/null; then
-            echo "::error::AWS-Credentials ungueltig oder abgelaufen. Secrets erneuern und das Deployment mit dem Workflow 'deploy' nachholen."
-            exit 1
-          fi
-
-      - name: Backend deployen
-        if: steps.changes.outputs.backend == 'true'
-        run: scripts/deploy.sh backend "${GITHUB_REF_NAME#v}"
-
-      - name: Frontend deployen
-        if: steps.changes.outputs.frontend == 'true'
-        run: scripts/deploy.sh frontend "${GITHUB_REF_NAME#v}"
-
-      - name: Zusammenfassung
-        run: |
-          echo "Backend deployt: ${{ steps.changes.outputs.backend }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Frontend deployt: ${{ steps.changes.outputs.frontend }}" >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/deploy-env.yml
+    permissions:
+      contents: write
+    with:
+      environment: staging
+      version: ${{ needs.release.outputs.version }}
+    secrets: inherit

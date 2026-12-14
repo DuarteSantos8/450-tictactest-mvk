@@ -65,7 +65,7 @@ welche Version wo läuft, und Hotfixes brauchen einen eigenen Weg (Szenario C).
 | Wer benutzt die Umgebung? | Entwickler | Entwickler, Tester, Product Owner, Beta-Tester | Spielerinnen und Spieler |
 | Wo läuft sie? | Devcontainer, lokal | AWS (bestehende Instanz) | AWS (neu, eigene Instanz) **U** |
 | Was wird deployt? | lokaler Build (`./gradlew`) oder ein Release-Asset | Release-Artefakt aus GitHub-Release | **dasselbe** Release-Artefakt wie auf staging **U** |
-| Was löst ein Deployment aus? | Entwickler von Hand | ein Release (Tag `v*`), automatisch **U** | manueller Knopf `promote` mit Freigabe **U** |
+| Was löst ein Deployment aus? | Entwickler von Hand | ein Release (Tag `v*`), automatisch **U** | Workflow `deploy` (Umgebung prod) mit Gates und Freigabe **U** |
 | Debug-Ausgaben, Log-Level | alles, Stacktraces sichtbar | wie prod, zusätzlich Logs per SSM lesbar | keine Stacktraces an Spielende, Logs nur über `journalctl` **K** |
 | Daten (falls Rangliste) | Testdaten, dürfen verloren gehen | nur Testdaten, keine echten Daten, darf verloren gehen | echte Daten, tägliches Backup (EBS-Snapshot), Verlust nicht erlaubt **K** |
 | Zugriff | Entwickler: alles | Team: App, Logs per SSM, SSH nur eigene IP | Spielende: nur Port 80. SSM nur Pipeline/Betrieb, kein SSH **U** (Port 22 zu) |
@@ -100,7 +100,7 @@ Das ist gesichert, weil beide aus **demselben** OpenTofu-Code entstehen.
 Aus dem **Artefakt** kommt nie ein Unterschied: Es wird nicht pro Umgebung gebaut.
 
 **Damit niemand aus Versehen auf prod testet:** auffälliges Banner „STAGING“ auf staging, unterschiedliche Namen und
-eigener Ordner und State pro Umgebung, prod-Deployment nur über `promote` mit Freigabe, kein SSH auf prod.
+eigener Ordner und State pro Umgebung, prod-Deployment nur über `deploy` mit Gates und Freigabe, kein SSH auf prod.
 
 ## 3. Szenarien
 
@@ -111,7 +111,7 @@ eigener Ordner und State pro Umgebung, prod-Deployment nur über `promote` mit F
 | Ausgangslage | v1.2.0 + 3 Commits | lokal | v1.2.0 | v1.2.0 |
 | Release-PR, Tag `v1.3.0` auf main | v1.3.0 | lokal | v1.2.0 | v1.2.0 |
 | `release.yml` → **G3** → Deployment staging | v1.3.0 | lokal | v1.3.0 | v1.2.0 |
-| Abnahme ok → **G4** → `promote 1.3.0` | v1.3.0 | lokal | v1.3.0 | v1.3.0 |
+| Abnahme ok → **G4** → `deploy 1.3.0 prod` | v1.3.0 | lokal | v1.3.0 | v1.3.0 |
 
 - Befördert wird das **Release-Artefakt** (JAR + Frontend-Archiv) aus dem GitHub-Release. Für prod wird nicht neu
   gebaut, sonst wäre nicht sicher, dass prod genau das bekommt, was auf staging abgenommen wurde.
@@ -126,12 +126,12 @@ eigener Ordner und State pro Umgebung, prod-Deployment nur über `promote` mit F
 | v1.3.0 (nur Backend) → staging | v1.3.0 | lokal | v1.3.0 | v1.2.0 |
 | Abnahme fällt durch, v1.3.0 wird als abgelehnt markiert | v1.3.0 | lokal | v1.3.0 | v1.2.0 |
 | Korrektur auf main, v1.4.0 (Frontend + Korrektur) → staging | v1.4.0 | lokal | v1.4.0 | v1.2.0 |
-| Freigabe → `promote 1.4.0` | v1.4.0 | lokal | v1.4.0 | v1.4.0 |
+| Freigabe → `deploy 1.4.0 prod` | v1.4.0 | lokal | v1.4.0 | v1.4.0 |
 
 - Nach prod müssen **beide** Teile: prod hat noch das Backend von 1.2.0, die Backend-Änderung aus 1.3.0 fehlt dort.
 - Der Vergleich mit dem vorherigen Tag (`v1.3.0`) würde „nur Frontend“ melden. Das ist falsch. Man müsste mit der
-  Version vergleichen, die **auf der Zielumgebung läuft** (`/backend/version.txt`). **Regel:** Eine Promotion nach prod
-  deployt immer Backend **und** Frontend. Das ist einfach und schadet nicht, weil es dasselbe Artefakt ist.
+  Version vergleichen, die **auf der Zielumgebung läuft** (`/backend/version.txt` und `/version.txt`). So ist es seit
+  Auftrag 324-3 umgesetzt (`scripts/changes.sh`).
 
 ### C – Hotfix
 
@@ -142,8 +142,8 @@ Auf prod läuft v1.2.0, auf staging v1.3.0 (in Abnahme), main hat schon Commits 
 | Ausgangslage | v1.3.0 + Commits (1.4) | lokal | v1.3.0 | v1.2.0 |
 | Branch `hotfix/1.2.1` ab Tag `v1.2.0`, Fix per PR, Tag `v1.2.1` | v1.3.0 + … | Fix lokal | v1.3.0 | v1.2.0 |
 | v1.2.1 kurz auf staging deployen, prüfen | v1.3.0 + … | lokal | **v1.2.1** | v1.2.0 |
-| Freigabe → `promote 1.2.1` | v1.3.0 + … | lokal | v1.2.1 | **v1.2.1** |
-| Fix per PR nach main; `hotfix/1.3.1` ab `v1.3.0` + Cherry-Pick, Tag `v1.3.1` → staging | + Fix | lokal | **v1.3.1** | v1.2.1 |
+| Freigabe → `deploy 1.2.1 prod` | v1.3.0 + … | lokal | v1.2.1 | **v1.2.1** |
+| Fix per PR nach main; `hotfix/1.3.1` ab `v1.3.0` + Merge von `hotfix/1.2.1`, Tag `v1.3.1` → staging | + Fix | lokal | **v1.3.1** | v1.2.1 |
 
 ```mermaid
 gitGraph
@@ -160,8 +160,7 @@ gitGraph
   checkout main
   merge hotfix/1.2.1 id: "fix nach main"
   checkout hotfix/1.3.1
-  cherry-pick id: "fix Absturz"
-  commit id: "1.3.1" tag: "v1.3.1"
+  merge hotfix/1.2.1 id: "1.3.1" tag: "v1.3.1"
 ```
 
 - **Ausgangsstand:** der Tag, der auf prod läuft (`v1.2.0`). Ein Fix direkt auf main würde mit einem neuen Release
@@ -178,7 +177,7 @@ gitGraph
   Danach kommt auf staging `v1.3.1` (1.3.0 + Fix), die Abnahme beginnt dort neu.
 - **Zurück nach main:** PR `hotfix/1.2.1` → main (Merge). Vergisst man das, bringt die nächste Promotion (v1.4.0)
   den Fehler zurück nach prod (Regression).
-- **v1.3.0 ohne Fix darf nicht nach prod.** Entweder `v1.3.1` (Cherry-Pick, wie oben) oder warten auf v1.4.0.
+- **v1.3.0 ohne Fix darf nicht nach prod.** Entweder `v1.3.1` (Merge des Hotfix-Branches, wie oben) oder warten auf v1.4.0.
   Prüfbar mit `git merge-base --is-ancestor v1.2.1 v1.3.0` (muss wahr sein, sonst fehlt der Fix).
 - **Vermutungen zum heutigen Release-Prozess** (prüfen in 324-3):
   - `release.yml` bricht ab, weil er prüft, dass der Tag-Commit auf main liegt.
@@ -190,7 +189,9 @@ gitGraph
 **Vergleich der Vorgehen:** _GitFlow_ (Hotfix-Branch ab Produktions-Tag, Merge zurück) passt, weil prod und main
 auseinanderlaufen. _Trunk-based mit Fix forward_ (Fix auf main, sofort neuer Release) ist einfacher, geht aber nur,
 wenn main immer releasebereit ist. Das ist bei uns nicht so (1.3.0 in Abnahme, 1.4 unfertig). **Gewählt:**
-Hotfix-Branch ab dem prod-Tag, Merge zurück nach main, bei Bedarf Cherry-Pick in einen offenen Release.
+Hotfix-Branch ab dem prod-Tag, Merge zurück nach main, bei Bedarf Merge in einen offenen Release. Kein
+Cherry-Pick: Er erzeugt einen neuen Commit, dann kann die Pipeline mit `git merge-base --is-ancestor` nicht mehr
+prüfen, ob der Fix enthalten ist (Auftrag 324-3).
 
 ### D – Rollback oder Hotfix?
 
@@ -200,8 +201,8 @@ Hotfix-Branch ab dem prod-Tag, Merge zurück nach main, bei Bedarf Cherry-Pick i
 | Schneller | ja, ca. 1 Minute (`deploy`) | nein, Fix + Release + staging |
 | Riskanter | wenig: die Version lief schon auf prod | mehr: neuer Code unter Zeitdruck |
 
-- **Technisch:** `promote` (bzw. heute `deploy.yml`) mit der alten Version → Backend **und** Frontend aus dem
-  alten Release werden deployt. Die Änderungserkennung wird nicht gebraucht, weil immer beides deployt wird.
+- **Technisch:** Workflow `deploy` mit der alten Version und Umgebung prod. Die Änderungserkennung vergleicht mit
+  der Version auf prod und deployt nur die Teile, die sich zwischen den beiden Versionen unterscheiden.
 - **Mit gespeicherten Spielständen:** Hätte v1.4.0 das Datenformat geändert, könnte v1.3.x die neuen Daten nicht
   lesen. Dann geht ein Rollback nur mit Backup vom Stand vor dem Update (Daten seither verloren) oder wenn
   v1.4.0 das alte Format weiter lesen und schreiben kann. Meist bleibt dann nur ein Hotfix.
@@ -215,7 +216,7 @@ flowchart LR
   PR[Feature-Branch + PR] -->|G1| M[main]
   M -->|G2: Release-PR + Tag vX.Y.Z| R[release.yml: Test, Build, GitHub-Release]
   R -->|G3: automatisch| S[staging]
-  S -->|G4: Knopf promote + Freigabe| P[prod]
+  S -->|G4: Workflow deploy + Freigabe| P[prod]
   R -. "Artefakt: JAR + Frontend-Archiv (gleiche SHA-256)" .-> P
 ```
 
@@ -229,7 +230,7 @@ flowchart LR
 | Normale Releases | Tag `vX.Y.Z` auf main (wie bisher, [RELEASE.md](../RELEASE.md)) |
 | Hotfix-Branch | `hotfix/X.Y.Z` ab dem Tag, der auf prod läuft. Tag `vX.Y.Z` auf diesem Branch. |
 | Rückführung | Hotfix-Branch per PR nach main mergen, bevor der nächste Release nach prod geht |
-| Offener Release ohne Fix | darf nicht nach prod: Cherry-Pick in neuen PATCH-Release oder nächsten Release abwarten |
+| Offener Release ohne Fix | darf nicht nach prod (die Pipeline prüft das): Hotfix-Branch in neuen PATCH-Release mergen oder nächsten Release abwarten |
 | Abgelehnter Release | bekommt den Vermerk „abgelehnt“ ([TESTING.md, Kap. 13](TESTING.md#13-freigabe-nach-prod)), Tag bleibt (nie überschreiben) |
 
 ### Hotfix-Weg
@@ -237,20 +238,20 @@ flowchart LR
 ```mermaid
 flowchart TD
   F[Fehlerbericht von prod] --> K{Rollback auf letzte gute Version genügt?}
-  K -->|ja| RB[promote alte Version] --> H
+  K -->|ja| RB[deploy alte Version nach prod] --> H
   K -->|nein| B[hotfix/X.Y.Z ab prod-Tag]
   B --> T[Fix + Test, PR auf Hotfix-Branch, CI grün]
   T --> TAG[Tag vX.Y.Z → GitHub-Release]
   TAG --> S[kurz auf staging prüfen]
-  S --> P[promote nach prod mit Freigabe]
-  P --> H[PR Hotfix → main, Cherry-Pick in offenen Release]
+  S --> P[deploy nach prod mit Freigabe]
+  P --> H[PR Hotfix → main, nächster Release enthält den Fix]
   H --> ST[staging wieder mit aktuellem Release-Kandidaten]
 ```
 
 ### Rollback
 
 - Zurück auf die **letzte Version, die vorher auf prod lief und freigegeben war**. Nie auf einen abgelehnten Release.
-- Mittel: `promote` mit der alten Version (deployt Backend und Frontend).
+- Mittel: Workflow `deploy` mit der alten Version und Umgebung prod.
 - Danach Smoke-Test auf prod. Bedingungen und Rechte: [TESTING.md, Kapitel 14](TESTING.md#14-rollback).
 
 ## 5. Umsetzung staging und prod (Auftrag 324-2)
