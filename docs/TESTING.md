@@ -1,15 +1,25 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 0.8 (IST)
+**Dokument-Version:** 0.9
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
 **Repository:** `DuarteSantos8/450-tictactest-mvk`
 
-Dieses Dokument beschreibt den **aktuellen IST-Zustand** der Test-Suite: was getestet wird,
-mit welchen Werkzeugen, nach welcher Strategie und mit welchen Erfolgskriterien. Es
-dokumentiert nur die bereits umgesetzten Tests, keine geplanten Erweiterungen.
+Dieses Dokument beschreibt die Test-Suite: was getestet wird, mit welchen Werkzeugen, nach
+welcher Strategie und mit welchen Erfolgskriterien. Kapitel 1–10 beschreiben den umgesetzten
+IST-Zustand. Ab Version 0.9 legen Abschnitt 6.1 und Kapitel 11–15 fest, welche Tests in welcher
+Umgebung laufen und wann ein Release weiter darf (Quality Gates). Die Umgebungen dev, staging
+und prod und der Promotion-Ablauf (G1–G4) sind in [environments.md](environments.md) beschrieben
+und werden hier nicht wiederholt.
+
+**Änderungshistorie**
+
+| Version | Datum | Änderung |
+|---|---|---|
+| 0.8 | 25.10.2026 | E2E-Testfälle, gefundene Fehler F-01 bis F-05, offene Risiken |
+| 0.9 | 02.12.2026 | Tests pro Umgebung (6.1), TZ-10 bis TZ-13, Quality Gates G1–G4, Fehlerklassifikation, Freigabe nach prod, Rollback, Kapazität (Auftrag 450-1) |
 
 ## 1. Einleitung
 
@@ -41,6 +51,12 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
 - **TZ-08:** Mindestens 90 % Branch-Coverage (wird im Build erzwungen).
 - **TZ-09:** Ein ganzes Spiel über `main()` funktioniert von der ersten Eingabe bis zum Resultat;
   ungültige oder böswillige Eingaben bringen das Spiel nicht zum Absturz oder Hängen (E2E).
+- **TZ-10:** Nach jedem Deployment ist die Umgebung erreichbar und liefert genau die deployte
+  Version von Backend und Frontend aus (Smoke-Test).
+- **TZ-11:** Die Umgebung erfüllt die Anforderungen aus der Umgebungsmatrix (Java-, ttyd-Version,
+  Ports, Banner, Zugriff), siehe [environments.md](environments.md#2-umgebungsmatrix).
+- **TZ-12:** Neue Funktionen sind im Browser so bedienbar, wie sie gewünscht waren (Abnahme, Validierung).
+- **TZ-13:** prod verträgt die geforderte Anzahl gleichzeitiger Partien (Kapitel 15).
 
 ## 3. Teststrategie und Teststufen
 
@@ -168,6 +184,23 @@ Die eine nicht abgedeckte Zeile ist der unsichtbare Standard-Konstruktor von `Ti
   `./gradlew check` aus und startet danach das gebaute JAR als Smoke-Test (Eingabe `3, 4, 5`
   → X gewinnt). Schlägt etwas fehl, wird kein Release erstellt (siehe `RELEASE.md`).
 
+### 6.1 Tests pro Umgebung
+
+| | lokal / dev | CI | staging | prod |
+|---|---|---|---|---|
+| Teststufen | Unit, Integration, E2E, PIT, von Hand spielen | Unit, Integration, E2E, Coverage, PIT, Release-Smoke-Test (JAR) | Smoke-Test, Umgebungsprüfung, Abnahme im Browser, Lasttest (Kap. 15) | nur Smoke-Test nach Deployment/Rollback |
+| bewusst nicht | Umgebungsprüfung (lokal gibt es kein nginx/EC2) | nichts gegen echte Umgebung (keine) | Unit-Tests (Artefakt ist schon getestet, wird nicht neu gebaut) | Abnahme, Lasttest, Ausprobieren: trifft echte Spielende |
+| wer | Entwickler, manuell + automatisch | Pipeline, automatisch | Pipeline (Smoke, Umgebungsprüfung), Tester/PO manuell (Abnahme) | Pipeline, automatisch |
+| Werkzeuge | Gradle, JUnit, Pioneer, jqwik, PIT | GitHub Actions, gleiche Werkzeuge | `scripts/deploy.sh` (curl), JUnit (450-2), Browser, k6 | `scripts/deploy.sh` (curl) |
+| Testdaten (falls Rangliste) | beliebige Testdaten | nur erzeugte Testdaten, nach dem Lauf weg | nur Testdaten, **keine** echten Daten (Datenschutz) | **keine** Testdaten. Smoke-Test liest nur (Version), spielt keine Partie, die gespeichert würde |
+
+**Fehler, die erst auf staging auffallen** (CI findet sie nicht, weil dort nur der Code getestet wird):
+1. `config.js` fehlt oder ist falsch → das Terminal bleibt leer („config.js fehlt“).
+2. nginx leitet den WebSocket `/tty/` nicht richtig weiter → die Seite lädt, aber man kann nicht spielen.
+3. Ein Release hat ein Asset nicht (wie `1.0.3` ohne Frontend-Archiv) → gemischter Stand Backend/Frontend.
+4. `-Xmx64m` ist zu klein für eine neue Version, die JVM startet auf der Instanz nicht (lokal hat man mehr Speicher).
+5. Falsche Java-Version auf der Instanz (Corretto statt Zulu) oder fehlendes Ausführungsrecht für den Benutzer `tictactest`.
+
 ## 7. Testfallbeschreibungen
 
 | ID | Zielbezug | Voraussetzung | Schritt | Erwartetes Ergebnis |
@@ -254,3 +287,149 @@ Parameterized Tests zählen pro Datensatz als eigener Test.
 | Nur Linux (CI) und macOS (lokal) getestet, Windows-Terminal nicht | keine Windows-Umgebung | CI zusätzlich auf `windows-latest` |
 | „Verliert nie“ prüft jqwik nur mit zufälligen Gegnern (100 Spiele), nicht alle möglichen Spiele | Stichprobe reicht als Beispiel für Property-based Testing | vollständige Suche über alle Spielverläufe |
 | E2E-Tests laufen in derselben JVM wie die Tests (`main()` direkt aufgerufen) | einfacher und schnell; der echte Prozess wird nur im Release-Smoke-Test gestartet | E2E-Tests gegen das gebaute JAR |
+
+## 11. Quality Gates
+
+Die Gates G1–G4 sind die Entscheidungspunkte aus dem Promotion-Ablauf in
+[environments.md](environments.md#promotion). **A** = automatisch, **M** = Mensch.
+Die Spalte *Umsetzung in der Pipeline* wird in Auftrag 324-3 gefüllt.
+
+### G1 – Commit → main (Pull Request)
+
+| Kriterium | TZ | A/M | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
+|---|---|---|---|---|
+| Build grün (`./gradlew assemble`) | alle | A | `build.yml`, Check `build` im PR | |
+| alle Unit- und E2E-Tests grün (0 failures, 0 errors) | TZ-01–07, TZ-09 | A | `build.yml`, Check `test`, Test-Report als Artifact | |
+| Branch-Coverage ≥ 90 % | TZ-08 | A | Check `gate`, JaCoCo-Report | |
+| Mutation Score ≥ 90 % | TZ-01–07 | A | `./gradlew pitest` im Check `test`, PIT-Report | |
+| 1 Review mit „Approve“ von einer anderen Person | alle | M | Reviewer im PR. Mensch, weil Verständlichkeit und sinnvolle Tests kein Werkzeug beurteilen kann | |
+
+Nicht erfüllt: Branch Protection verhindert den Merge. Ausnahme: keine.
+
+### G2 – main → Release (Tag)
+
+| Kriterium | TZ | A/M | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
+|---|---|---|---|---|
+| CI auf dem Tag-Commit grün (G1 erfüllt) | alle | A | `release.yml`, Lauf in Actions | |
+| Tag-Commit liegt auf main (oder auf `hotfix/X.Y.Z`) | – | A | `release.yml` | |
+| `version` in `build.gradle` = Tag, `CHANGELOG.md` hat Abschnitt `## X.Y.Z` | – | A | `release.yml` | |
+| Release-Smoke-Test: JAR mit `java -jar`, Eingabe `3, 4, 5` → „winner is: CROSS“ | TZ-06, TZ-09 | A | `release.yml` | |
+| keine offenen Fehler der Klasse kritisch/hoch (Kap. 12) | alle | M | Entwickler vor dem Tag, GitHub Issues. Mensch, weil die Einstufung ein Urteil ist | |
+
+Nicht erfüllt: kein GitHub-Release. Tag löschen, Fehler beheben, neu taggen ([RELEASE.md](../RELEASE.md)).
+
+### G3 – Release → staging
+
+| Kriterium | TZ | A/M | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
+|---|---|---|---|---|
+| Release hat **alle** Assets (JAR, `.sha256`, Frontend-Archiv), geprüft **vor** dem Deployment | TZ-10 | A | Deploy-Job (Lehre aus dem Fehlerfall 1.0.3) | |
+| Prüfsumme der Assets stimmt | TZ-10 | A | `tictactest-deploy` auf der Instanz, SSM-Ausgabe | |
+| Smoke-Test: JAR startet auf der Instanz („where to put“), `/backend/version.txt` und `/version.txt` = X.Y.Z innerhalb 60 s | TZ-10 | A | `scripts/deploy.sh`, Log im Lauf | |
+| Umgebungsprüfungen grün (Java 25, ttyd 1.7.7, Ports wie in der Matrix, Banner „STAGING“) | TZ-11 | A | JUnit-Tests aus Auftrag 450-2, Report als Artifact | |
+
+Nicht erfüllt: Lauf rot, die Version ist **kein** Kandidat für prod. staging mit `deploy` zurück auf den letzten Kandidaten.
+
+### G4 – staging → prod
+
+| Kriterium | TZ | A/M | V/V | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
+|---|---|---|---|---|---|
+| G3 war für genau diese Version grün (gleiche SHA-256) | TZ-10, 11 | A | Verifikation | Pipeline, Lauf von G3 | |
+| Version ist nicht als „abgelehnt“ markiert und enthält alle Hotfixes, die schon auf prod liefen (`git merge-base --is-ancestor`) | – | A | Verifikation | Pipeline | |
+| Abnahme-Testprotokoll: alle Abnahmefälle bestanden (mind. eine Partie mit Sieg, eine mit Unentschieden, ungültige Eingabe, beide Versionen sichtbar) | TZ-09, TZ-12 | M | Verifikation | Tester, Protokoll `docs/abnahme-X.Y.Z.md` | |
+| neue Funktionen entsprechen dem Wunsch (Abnahme durch PO) | TZ-12 | M | Validierung | Product Owner, Kommentar im Release-Issue | |
+| Rückmeldungen der Beta-Tester ausgewertet, kein ungelöster Punkt „unbrauchbar/verwirrend“ | TZ-12 | M | Validierung | PO, Release-Issue | |
+| keine offenen Fehler kritisch/hoch | alle | M | Verifikation | Tester, GitHub Issues | |
+| Freigabe in GitHub Environment `prod` durch Required Reviewer, **nicht** die Person, die den Release erstellt hat | – | M | – | Release Manager, Freigabe im Workflow-Lauf | |
+
+Die menschlichen Kriterien lassen sich nicht automatisieren: Ob eine Bedienung verständlich ist oder eine Funktion
+das Gewünschte tut, ist eine Einschätzung und kein „richtig/falsch“. Nicht erfüllt: keine Promotion, der Release wird
+als „abgelehnt“ markiert (Kap. 13). Ausnahme: nur der PO darf einen Release mit offenem Fehler der Klasse *mittel*
+freigeben, schriftlich im Release-Issue.
+
+## 12. Fehlerklassifikation
+
+| Klasse | Bedeutung | Beispiel TicTacTest | Freigabe nach prod |
+|---|---|---|---|
+| kritisch | Spiel unbenutzbar oder Sicherheitslücke | Terminal bleibt leer (`config.js` fehlt), Absturz bei Eingabe (wie F-01), Befehle einschleusbar | **blockiert** |
+| hoch | wichtige Funktion falsch, kein Ausweg | Sieg wird nicht erkannt, `PerfectPlayer` verliert | **blockiert** |
+| mittel | Fehler mit Ausweg oder seltenem Auslöser | falsche Version angezeigt, F-05 (50-MB-Zeile) | erlaubt mit Entscheid PO + Issue |
+| gering | kosmetisch | Tippfehler, Farbe vom Rahmen | erlaubt |
+
+## 13. Freigabe nach prod
+
+**Rollen (gedachtes Team von 5–8 Personen):**
+
+| Rolle | Aufgabe bei der Promotion |
+|---|---|
+| Entwickler/in | Fix und Release erstellen, G1/G2 grün halten |
+| Tester/in | Abnahmetest auf staging, Testprotokoll, Fehler einstufen |
+| Product Owner | Validierung: ist es das Gewünschte? Entscheidet bei Konflikten |
+| Release Manager (z.B. Teamleitung) | erteilt die Freigabe in GitHub (Required Reviewer) |
+| Betrieb | überwacht prod nach der Promotion, löst Rollback aus |
+| Beta-Tester/innen | spielen auf staging, geben Rückmeldung |
+
+**Validierung auf staging:**
+
+| Validierung | Wer | Dauer | Rückmeldung |
+|---|---|---|---|
+| Abnahme neuer Funktionen | Product Owner | ca. 30 min | Kommentar im Release-Issue |
+| Dogfooding: Team spielt selbst | ganzes Team | 1–2 Tage | Issues mit Label `staging` |
+| Beta-Test: 3–5 Personen spielen die neue Version | Beta-Tester | 2–3 Tage | kurzes Formular, PO fasst im Release-Issue zusammen |
+
+**Freigabe:** nur der Release Manager. Wer den Release erstellt oder abgenommen hat, darf ihn **nicht** freigeben
+(Vier-Augen-Prinzip). Die Freigabe stützt sich auf: G3-Lauf, Abnahme-Testprotokoll, Validierung im Release-Issue.
+
+**Gültigkeit:** 7 Tage. Wurde in der Zeit staging oder die Infrastruktur geändert (z.B. `tofu apply`, Hotfix
+dazwischen), muss G3 und die Abnahme wiederholt werden.
+
+**Konflikt** (Verifikation grün, Beta-Tester finden die Bedienung verwirrend): Der PO entscheidet. Verwirrend ist
+kein Fehler im Sinn der Spezifikation, aber ein Validierungsproblem. Ist es eine neue Funktion, die man auch später
+verbessern kann → freigeben und Issue. Behindert es das Spielen → nicht freigeben.
+
+**Abgelehnter Release:** Er bekommt im GitHub-Release den Vermerk „abgelehnt“ (Titel + Label im Release-Issue).
+Der Workflow `promote` prüft das und bricht ab, auch bei einem manuellen Start. Der Tag bleibt, der Fix kommt mit einer
+neuen Version (Szenario B in [environments.md](environments.md#b--abgelehnter-release)).
+
+**Meine Realität als Einzelperson:** Ich bin alle Rollen. Umsetzbar: alle automatischen Kriterien, Testprotokoll,
+Environment `prod` mit Freigabe-Knopf. Nicht umsetzbar: echte Vier-Augen-Freigabe, Beta-Test, unabhängige
+Abnahme. Verloren geht der fremde Blick: Ich teste, was ich mir gedacht habe, nicht was andere tun. Umgang: Ich
+halte mich trotzdem an das Testprotokoll, mache die Freigabe frühestens am nächsten Tag (mit Abstand) und lasse
+bei grösseren Änderungen eine Kollegin oder einen Kollegen aus der Klasse kurz auf staging spielen.
+
+## 14. Rollback
+
+- **Bedingungen:** Ein Rollback braucht **keine** Freigabe durch den Release Manager, weil Zeit wichtiger ist und die
+  Zielversion schon einmal freigegeben war. Auslösen dürfen Betrieb und Release Manager (in meinem Projekt: ich).
+  Dokumentiert wird er danach im Release-Issue.
+- **Erlaubte Versionen:** nur Versionen, die schon auf prod liefen und freigegeben waren. Nie ein abgelehnter
+  Release und nie eine Version, der ein später ausgelieferter Hotfix fehlt, ausser der Hotfix verursacht den Fehler.
+- **Prüfung danach:** gleicher Smoke-Test wie bei G3 (Version Backend + Frontend = Zielversion innerhalb 60 s,
+  JAR startet), danach eine Partie im Browser von Hand.
+
+## 15. Kapazität (theoretisch)
+
+**Anforderung (TZ-13):** prod verträgt **5 gleichzeitige Partien**. Bei jeder davon erscheint die Frage „where to
+put“ **innerhalb von 3 s** nach dem Laden der Seite. Begründung: Das ist heute die Grenze von ttyd (`-m 5`) auf einer
+`t2.micro`. Für ein Schulprojekt mit wenigen Spielenden reicht das, 3 s fühlen sich noch nicht „kaputt“ an.
+
+**Abschätzung:** `t2.micro` hat 1 GB. Betriebssystem, nginx, ttyd, SSM-Agent brauchen ca. 300 MB. Eine JVM mit
+`-Xmx64m` braucht mit Metaspace, Threads usw. geschätzt ca. 100 MB. → (1000 − 300) / 100 ≈ **7 Partien**, mit
+Reserve 5. Die genauen Werte bekommt man auf staging mit `free -m` und `ps -o rss -C java` bei offenen Partien.
+
+**Lasttest:**
+
+| | |
+|---|---|
+| Umgebung | staging, nie prod (würde echte Spielende stören und die Instanz zum Absturz bringen) |
+| Werkzeug | **k6** (kann WebSockets, Skript in JavaScript); Alternative Artillery |
+| Szenario | 1 → 5 Verbindungen auf `/tty/` in 2 min, jede schickt einen Zug, 5 min halten, danach auf 8 erhöhen |
+| Messen | Zeit bis „where to put“, freier Speicher, abgelehnte Verbindungen, OOM-Meldungen im Journal |
+| Bestanden | alle 5 Partien starten in ≤ 3 s, kein OOM-Kill, mind. 100 MB frei |
+| Abbruch | weniger als 50 MB frei oder Instanz reagiert nicht mehr |
+
+**Aussagekraft:** Bei uns sind staging und prod gleich gross, das Resultat gilt also für prod. Wäre staging kleiner,
+zeigt der Test nur den Speicher pro Partie. Daraus kann man für prod hochrechnen, aber nicht genau messen.
+
+**Überlast:** ttyd nimmt die 6. Verbindung nicht an, das Terminal bleibt leer, ohne Erklärung. Ohne `-m` würde der
+Speicher volllaufen und der Kernel Prozesse beenden, auch laufende Partien. Wünschenswert: Meldung „Server voll,
+bitte später nochmals versuchen“ im Frontend, laufende Partien bleiben unberührt.
