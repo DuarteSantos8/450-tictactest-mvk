@@ -33,7 +33,7 @@ public class HumanPlayer implements TicTacToePlayer {
 				return Integer.parseInt(input);
 			}
 			// the input is not printed again, so no strange characters end up in the terminal
-			System.out.println("invalid input, please enter the number of a free field (0-8): ");
+			System.out.println("invalid input, please type the number of a free field (1-9) and press Enter: ");
 		}
 		throw new IllegalStateException("too many invalid inputs");
 	}

@@ -3,6 +3,11 @@
 Alle wichtigen Änderungen an TicTacTest. Die Versionsnummern folgen `MAJOR.MINOR.PATCH`
 (siehe [RELEASE.md](RELEASE.md)). Der neuste Release steht immer zuoberst.
 
+## 1.4.0 - 2026-12-14
+
+### Changed
+- Spiel: Meldung bei ungültiger Eingabe sagt jetzt auch, dass man Enter drücken muss (nur Backend).
+
 ## 1.3.0 - 2026-12-14
 
 ### Added
