@@ -3,6 +3,12 @@
 Alle wichtigen Änderungen an TicTacTest. Die Versionsnummern folgen `MAJOR.MINOR.PATCH`
 (siehe [RELEASE.md](RELEASE.md)). Der neuste Release steht immer zuoberst.
 
+## 1.5.1 - 2026-12-15
+
+### Fixed
+- Spiel: Eine sehr lange Eingabezeile brachte die Web-Konsole zum Absturz (`OutOfMemoryError`, F-05). Eingaben
+  werden jetzt nach 100 Zeichen abgeschnitten. Hotfix ab 1.5.0, mit Regressionstest E2E-10.
+
 ## 1.5.0 - 2026-12-14
 
 ### Fixed
