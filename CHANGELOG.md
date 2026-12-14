@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an TicTacTest. Die Versionsnummern folgen `MAJOR.MINOR.PATCH`
 (siehe [RELEASE.md](RELEASE.md)). Der neuste Release steht immer zuoberst.
 
+## 1.3.0 - 2026-12-14
+
+### Added
+- Zwei Umgebungen staging und prod (OpenTofu-Modul, GitHub Environments).
+- Frontend: Hinweis auf die Umgebung (z.B. „STAGING“), kommt aus `config.js`, auf prod keiner.
+- Promotion nach prod mit Gates und Freigabe, Smoke-Tests und Umgebungsprüfungen nach jedem Deployment,
+  Hotfix-Weg (siehe `docs/deployment.md`).
+
 ## 1.2.3 - 2026-11-24
 
 ### Changed
