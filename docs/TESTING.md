@@ -1,7 +1,7 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 0.9
+**Dokument-Version:** 1.0
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
@@ -20,6 +20,7 @@ und werden hier nicht wiederholt.
 |---|---|---|
 | 0.8 | 25.10.2026 | E2E-Testfälle, gefundene Fehler F-01 bis F-05, offene Risiken |
 | 0.9 | 02.12.2026 | Tests pro Umgebung (6.1), TZ-10 bis TZ-13, Quality Gates G1–G4, Fehlerklassifikation, Freigabe nach prod, Rollback, Kapazität (Auftrag 450-1) |
+| 1.0 | 14.12.2026 | Umgebungsprüfungen TZ-U01–U05, Spalte *Umsetzung in der Pipeline* in G1–G4, Abnahmeprotokolle unter `docs/abnahme/` (Auftrag 324-3) |
 
 ## 1. Einleitung
 
@@ -54,7 +55,13 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
 - **TZ-10:** Nach jedem Deployment ist die Umgebung erreichbar und liefert genau die deployte
   Version von Backend und Frontend aus (Smoke-Test).
 - **TZ-11:** Die Umgebung erfüllt die Anforderungen aus der Umgebungsmatrix (Java-, ttyd-Version,
-  Ports, Banner, Zugriff), siehe [environments.md](environments.md#2-umgebungsmatrix).
+  Ports, Banner, Zugriff), siehe [environments.md](environments.md#2-umgebungsmatrix). Automatisch von aussen
+  geprüft mit `./gradlew environmentTest` (`EnvironmentTest`, nach jedem Deployment in der Pipeline):
+  - **TZ-U01:** Das Frontend verwendet Web-Konsole und Backend derselben Umgebung (`config.js` nur mit relativen Pfaden).
+  - **TZ-U02:** Auf staging ist der Hinweis „STAGING“ eingeschaltet (nur staging).
+  - **TZ-U03:** Auf prod gibt es keinen staging-Hinweis (nur prod).
+  - **TZ-U04:** Auf prod ist Port 22 von aussen nicht erreichbar (nur prod).
+  - **TZ-U05:** Keine internen Informationen: keine Server-Version im Header und auf der Fehlerseite.
 - **TZ-12:** Neue Funktionen sind im Browser so bedienbar, wie sie gewünscht waren (Abnahme, Validierung).
 - **TZ-13:** prod verträgt die geforderte Anzahl gleichzeitiger Partien (Kapitel 15).
 
@@ -292,17 +299,18 @@ Parameterized Tests zählen pro Datensatz als eigener Test.
 
 Die Gates G1–G4 sind die Entscheidungspunkte aus dem Promotion-Ablauf in
 [environments.md](environments.md#promotion). **A** = automatisch, **M** = Mensch.
-Die Spalte *Umsetzung in der Pipeline* wird in Auftrag 324-3 gefüllt.
+*Umsetzung in der Pipeline* (Auftrag 324-3): **technisch** = die Pipeline oder GitHub verhindert den nächsten Schritt,
+**organisatorisch** = man muss sich daran halten, nichts erzwingt es.
 
 ### G1 – Commit → main (Pull Request)
 
 | Kriterium | TZ | A/M | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
 |---|---|---|---|---|
-| Build grün (`./gradlew assemble`) | alle | A | `build.yml`, Check `build` im PR | |
-| alle Unit- und E2E-Tests grün (0 failures, 0 errors) | TZ-01–07, TZ-09 | A | `build.yml`, Check `test`, Test-Report als Artifact | |
-| Branch-Coverage ≥ 90 % | TZ-08 | A | Check `gate`, JaCoCo-Report | |
-| Mutation Score ≥ 90 % | TZ-01–07 | A | `./gradlew pitest` im Check `test`, PIT-Report | |
-| 1 Review mit „Approve“ von einer anderen Person | alle | M | Reviewer im PR. Mensch, weil Verständlichkeit und sinnvolle Tests kein Werkzeug beurteilen kann | |
+| Build grün (`./gradlew assemble`) | alle | A | `build.yml`, Check `build` im PR | technisch: Branch Protection, Pflicht-Check `build` |
+| alle Unit- und E2E-Tests grün (0 failures, 0 errors) | TZ-01–07, TZ-09 | A | `build.yml`, Check `test`, Test-Report als Artifact | technisch: Pflicht-Check `test` |
+| Branch-Coverage ≥ 90 % | TZ-08 | A | Check `gate`, JaCoCo-Report | technisch: Pflicht-Check `gate` und `check` im Check `test` |
+| Mutation Score ≥ 90 % | TZ-01–07 | A | `./gradlew pitest` im Check `test`, PIT-Report | technisch: `mutationThreshold = 90` im Check `test` |
+| 1 Review mit „Approve“ von einer anderen Person | alle | M | Reviewer im PR. Mensch, weil Verständlichkeit und sinnvolle Tests kein Werkzeug beurteilen kann | organisatorisch: als Einzelperson 0 Reviews eingestellt (sonst könnte ich nie mergen) |
 
 Nicht erfüllt: Branch Protection verhindert den Merge. Ausnahme: keine.
 
@@ -310,11 +318,11 @@ Nicht erfüllt: Branch Protection verhindert den Merge. Ausnahme: keine.
 
 | Kriterium | TZ | A/M | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
 |---|---|---|---|---|
-| CI auf dem Tag-Commit grün (G1 erfüllt) | alle | A | `release.yml`, Lauf in Actions | |
-| Tag-Commit liegt auf main (oder auf `hotfix/X.Y.Z`) | – | A | `release.yml` | |
-| `version` in `build.gradle` = Tag, `CHANGELOG.md` hat Abschnitt `## X.Y.Z` | – | A | `release.yml` | |
-| Release-Smoke-Test: JAR mit `java -jar`, Eingabe `3, 4, 5` → „winner is: CROSS“ | TZ-06, TZ-09 | A | `release.yml` | |
-| keine offenen Fehler der Klasse kritisch/hoch (Kap. 12) | alle | M | Entwickler vor dem Tag, GitHub Issues. Mensch, weil die Einstufung ein Urteil ist | |
+| CI auf dem Tag-Commit grün (G1 erfüllt) | alle | A | `release.yml`, Lauf in Actions | technisch: `release.yml` führt `./gradlew check` aus |
+| Tag-Commit liegt auf main (oder auf `hotfix/X.Y.Z`) | – | A | `release.yml` | technisch: Schritt *Release-Bedingungen pruefen* |
+| `version` in `build.gradle` = Tag, `CHANGELOG.md` hat Abschnitt `## X.Y.Z` | – | A | `release.yml` | technisch: Schritt *Release-Bedingungen pruefen* |
+| Release-Smoke-Test: JAR mit `java -jar`, Eingabe `3, 4, 5` → „winner is: CROSS“ | TZ-06, TZ-09 | A | `release.yml` | technisch: Schritt *JAR testen* |
+| keine offenen Fehler der Klasse kritisch/hoch (Kap. 12) | alle | M | Entwickler vor dem Tag, GitHub Issues. Mensch, weil die Einstufung ein Urteil ist | organisatorisch |
 
 Nicht erfüllt: kein GitHub-Release. Tag löschen, Fehler beheben, neu taggen ([RELEASE.md](../RELEASE.md)).
 
@@ -322,29 +330,30 @@ Nicht erfüllt: kein GitHub-Release. Tag löschen, Fehler beheben, neu taggen ([
 
 | Kriterium | TZ | A/M | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
 |---|---|---|---|---|
-| Release hat **alle** Assets (JAR, `.sha256`, Frontend-Archiv), geprüft **vor** dem Deployment | TZ-10 | A | Deploy-Job (Lehre aus dem Fehlerfall 1.0.3) | |
-| Prüfsumme der Assets stimmt | TZ-10 | A | `tictactest-deploy` auf der Instanz, SSM-Ausgabe | |
-| Smoke-Test: JAR startet auf der Instanz („where to put“), `/backend/version.txt` und `/version.txt` = X.Y.Z innerhalb 60 s | TZ-10 | A | `scripts/deploy.sh`, Log im Lauf | |
-| Umgebungsprüfungen grün (Java 25, ttyd 1.7.7, Ports wie in der Matrix, Banner „STAGING“) | TZ-11 | A | JUnit-Tests aus Auftrag 450-2, Report als Artifact | |
+| Release hat **alle** Assets (JAR, `.sha256`, Frontend-Archiv), geprüft **vor** dem Deployment | TZ-10 | A | Deploy-Job (Lehre aus dem Fehlerfall 1.0.3) | technisch: `deploy-env.yml`, Job `gate`, Schritt *Release vollstaendig?* |
+| Prüfsumme der Assets stimmt | TZ-10 | A | `tictactest-deploy` auf der Instanz, SSM-Ausgabe | technisch: `sha256sum -c` auf der Instanz, `scripts/deploy.sh` scheitert sonst |
+| Smoke-Test: JAR startet auf der Instanz („where to put“), Backend- und Frontend-Version wie erwartet innerhalb 60 s, Frontend, `config.js` und Web-Konsole erreichbar | TZ-10 | A | `scripts/deploy.sh`, `scripts/smoke.sh`, Log im Lauf | technisch: Schritt *Smoke-Tests* |
+| Umgebungsprüfungen grün (TZ-U01–U05: eigene Web-Konsole, Hinweis „STAGING“, kein SSH auf prod, keine Server-Version) | TZ-11 | A | `./gradlew environmentTest`, Report als Artifact | technisch: Schritt *Umgebungspruefungen*, Artifact `environment-test-staging-X.Y.Z` |
 
-Nicht erfüllt: Lauf rot, die Version ist **kein** Kandidat für prod. staging mit `deploy` zurück auf den letzten Kandidaten.
+Nicht erfüllt: Lauf rot, die Version bekommt im GitHub-Release **keinen** Vermerk „G3 bestanden“ und ist damit kein
+Kandidat für prod. staging mit `deploy` zurück auf den letzten Kandidaten.
 
 ### G4 – staging → prod
 
 | Kriterium | TZ | A/M | V/V | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
 |---|---|---|---|---|---|
-| G3 war für genau diese Version grün (gleiche SHA-256) | TZ-10, 11 | A | Verifikation | Pipeline, Lauf von G3 | |
-| Version ist nicht als „abgelehnt“ markiert und enthält alle Hotfixes, die schon auf prod liefen (`git merge-base --is-ancestor`) | – | A | Verifikation | Pipeline | |
-| Abnahme-Testprotokoll: alle Abnahmefälle bestanden (mind. eine Partie mit Sieg, eine mit Unentschieden, ungültige Eingabe, beide Versionen sichtbar) | TZ-09, TZ-12 | M | Verifikation | Tester, Protokoll `docs/abnahme-X.Y.Z.md` | |
-| neue Funktionen entsprechen dem Wunsch (Abnahme durch PO) | TZ-12 | M | Validierung | Product Owner, Kommentar im Release-Issue | |
-| Rückmeldungen der Beta-Tester ausgewertet, kein ungelöster Punkt „unbrauchbar/verwirrend“ | TZ-12 | M | Validierung | PO, Release-Issue | |
-| keine offenen Fehler kritisch/hoch | alle | M | Verifikation | Tester, GitHub Issues | |
-| Freigabe in GitHub Environment `prod` durch Required Reviewer, **nicht** die Person, die den Release erstellt hat | – | M | – | Release Manager, Freigabe im Workflow-Lauf | |
+| G3 war für genau diese Version grün (gleiche SHA-256) | TZ-10, 11 | A | Verifikation | Pipeline, Lauf von G3 | technisch: Job `gate` verlangt den Vermerk „G3 bestanden“ im Release. Gleiche Datei: prod lädt dasselbe Release-Asset und prüft dieselbe `.sha256` |
+| Version ist nicht als „abgelehnt“ markiert und enthält alle Hotfixes, die schon auf prod liefen (`git merge-base --is-ancestor`) | – | A | Verifikation | Pipeline | technisch: Job `gate` (Titel des Releases) und Schritt *Hotfixes enthalten bzw. Rollback erlaubt* (vor dem Deployment) |
+| Abnahme-Testprotokoll: alle Abnahmefälle bestanden (mind. eine Partie mit Sieg, eine mit Unentschieden, ungültige Eingabe, beide Versionen sichtbar) | TZ-09, TZ-12 | M | Verifikation | Tester, Protokoll `docs/abnahme/X.Y.Z.md` | technisch: Job `gate` verlangt die Datei auf main mit `**Entscheid:** freigegeben` und verlinkt sie im Lauf. Den Inhalt prüft ein Mensch |
+| neue Funktionen entsprechen dem Wunsch (Abnahme durch PO) | TZ-12 | M | Validierung | Product Owner, im Abnahmeprotokoll | organisatorisch |
+| Rückmeldungen der Beta-Tester ausgewertet, kein ungelöster Punkt „unbrauchbar/verwirrend“ | TZ-12 | M | Validierung | PO, im Abnahmeprotokoll | organisatorisch |
+| keine offenen Fehler kritisch/hoch | alle | M | Verifikation | Tester, GitHub Issues | organisatorisch |
+| Freigabe in GitHub Environment `prod` durch Required Reviewer, **nicht** die Person, die den Release erstellt hat | – | M | – | Release Manager, Freigabe im Workflow-Lauf | technisch: Environment `prod` mit Required Reviewer, nur von `main` und Tags `v*`. Vier-Augen nur organisatorisch (als Einzelperson ist *prevent self-review* aus) |
 
 Die menschlichen Kriterien lassen sich nicht automatisieren: Ob eine Bedienung verständlich ist oder eine Funktion
 das Gewünschte tut, ist eine Einschätzung und kein „richtig/falsch“. Nicht erfüllt: keine Promotion, der Release wird
 als „abgelehnt“ markiert (Kap. 13). Ausnahme: nur der PO darf einen Release mit offenem Fehler der Klasse *mittel*
-freigeben, schriftlich im Release-Issue.
+freigeben, schriftlich im Abnahmeprotokoll.
 
 ## 12. Fehlerklassifikation
 
@@ -372,12 +381,12 @@ freigeben, schriftlich im Release-Issue.
 
 | Validierung | Wer | Dauer | Rückmeldung |
 |---|---|---|---|
-| Abnahme neuer Funktionen | Product Owner | ca. 30 min | Kommentar im Release-Issue |
+| Abnahme neuer Funktionen | Product Owner | ca. 30 min | im Abnahmeprotokoll |
 | Dogfooding: Team spielt selbst | ganzes Team | 1–2 Tage | Issues mit Label `staging` |
-| Beta-Test: 3–5 Personen spielen die neue Version | Beta-Tester | 2–3 Tage | kurzes Formular, PO fasst im Release-Issue zusammen |
+| Beta-Test: 3–5 Personen spielen die neue Version | Beta-Tester | 2–3 Tage | kurzes Formular, PO fasst im Abnahmeprotokoll zusammen |
 
 **Freigabe:** nur der Release Manager. Wer den Release erstellt oder abgenommen hat, darf ihn **nicht** freigeben
-(Vier-Augen-Prinzip). Die Freigabe stützt sich auf: G3-Lauf, Abnahme-Testprotokoll, Validierung im Release-Issue.
+(Vier-Augen-Prinzip). Die Freigabe stützt sich auf: G3-Lauf, Abnahme-Testprotokoll, Validierung im Abnahmeprotokoll.
 
 **Gültigkeit:** 7 Tage. Wurde in der Zeit staging oder die Infrastruktur geändert (z.B. `tofu apply`, Hotfix
 dazwischen), muss G3 und die Abnahme wiederholt werden.
@@ -386,8 +395,9 @@ dazwischen), muss G3 und die Abnahme wiederholt werden.
 kein Fehler im Sinn der Spezifikation, aber ein Validierungsproblem. Ist es eine neue Funktion, die man auch später
 verbessern kann → freigeben und Issue. Behindert es das Spielen → nicht freigeben.
 
-**Abgelehnter Release:** Er bekommt im GitHub-Release den Vermerk „abgelehnt“ (Titel + Label im Release-Issue).
-Der Workflow `promote` prüft das und bricht ab, auch bei einem manuellen Start. Der Tag bleibt, der Fix kommt mit einer
+**Abgelehnter Release:** Er bekommt im Titel des GitHub-Release den Vermerk „abgelehnt“
+(`gh release edit vX.Y.Z --title "TicTacTest vX.Y.Z (abgelehnt)"`), und das Abnahmeprotokoll hat
+`**Entscheid:** abgelehnt`. Der Workflow `deploy` prüft beides für prod und bricht ab, auch bei einem manuellen Start. Der Tag bleibt, der Fix kommt mit einer
 neuen Version (Szenario B in [environments.md](environments.md#b--abgelehnter-release)).
 
 **Meine Realität als Einzelperson:** Ich bin alle Rollen. Umsetzbar: alle automatischen Kriterien, Testprotokoll,
@@ -398,10 +408,12 @@ bei grösseren Änderungen eine Kollegin oder einen Kollegen aus der Klasse kurz
 
 ## 14. Rollback
 
-- **Bedingungen:** Ein Rollback braucht **keine** Freigabe durch den Release Manager, weil Zeit wichtiger ist und die
-  Zielversion schon einmal freigegeben war. Auslösen dürfen Betrieb und Release Manager (in meinem Projekt: ich).
-  Dokumentiert wird er danach im Release-Issue.
-- **Erlaubte Versionen:** nur Versionen, die schon auf prod liefen und freigegeben waren. Nie ein abgelehnter
+- **Bedingungen:** Ein Rollback braucht **keine** neue Abnahme, weil Zeit wichtiger ist und die Zielversion schon
+  einmal freigegeben war. Technisch geht er aber auch über das Environment `prod` und braucht darum einen Klick auf
+  die Freigabe (GitHub kennt keine Ausnahme pro Lauf). Auslösen dürfen Betrieb und Release Manager (in meinem
+  Projekt: ich). Dokumentiert wird er danach im Release.
+- **Erlaubte Versionen:** nur Versionen, die schon auf prod liefen und freigegeben waren (technisch: Vermerk
+  „auf prod deployt“ im Release, sonst bricht `deploy` ab). Nie ein abgelehnter
   Release und nie eine Version, der ein später ausgelieferter Hotfix fehlt, ausser der Hotfix verursacht den Fehler.
 - **Prüfung danach:** gleicher Smoke-Test wie bei G3 (Version Backend + Frontend = Zielversion innerhalb 60 s,
   JAR startet), danach eine Partie im Browser von Hand.

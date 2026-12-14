@@ -232,6 +232,10 @@ und keinen Identity Provider anlegen dürfen.
 
 ### Änderungen zwischen Releases erkennen
 
+> Stand Auftrag 3. Seit Auftrag 324-3 vergleicht `scripts/changes.sh` mit der Version, die **in der Zielumgebung
+> läuft**, nicht mehr mit dem vorherigen Tag (siehe [Promotion](#promotion-nach-prod-und-hotfix-auftrag-324-3)).
+> Die Pfade unten gelten weiterhin.
+
 `scripts/changes.sh <tag>` vergleicht den Tag mit dem **vorherigen Release-Tag**
 (`git describe --tags --abbrev=0 --match 'v*' <tag>^`):
 
@@ -276,7 +280,8 @@ startet es beim Booten wieder.
 
 ### Gezielt eine Version deployen
 
-*Actions → deploy → Run workflow*, Version z.B. `1.1.0` eingeben. Deployt Backend **und** Frontend dieser Version.
+*Actions → deploy → Run workflow*, Version z.B. `1.1.0` eingeben und seit Auftrag 324-3 die Umgebung wählen.
+Deployt die Teile, die sich gegenüber der laufenden Version unterscheiden.
 Die Eingabe wird geprüft (Format `X.Y.Z`, Release muss existieren) und nur über eine Umgebungsvariable verwendet,
 damit man keine Befehle einschleusen kann.
 
@@ -288,7 +293,7 @@ damit man keine Befehle einschleusen kann.
 
 ```bash
 infra/update-github-env.sh staging
-gh workflow run deploy -f version=1.1.1
+gh workflow run deploy -f version=1.1.1 -f environment=staging
 ```
 
 ## Nachweis der Trennung (24.11.2026)
@@ -380,3 +385,118 @@ Tag vX.Y.Z ──► dev (automatisch) ──► staging (automatisch, wenn dev 
   `/backend/version.txt` und `/version.txt` gelesen). Oder einfacher und sicherer: bei einer Promotion immer Backend
   **und** Frontend deployen (wie unser `deploy.yml`). Unveränderte Teile neu zu deployen schadet nicht, weil es
   dasselbe Artefakt ist.
+
+## Promotion nach prod und Hotfix (Auftrag 324-3)
+
+### Ablauf
+
+```
+git tag vX.Y.Z ──► release.yml
+                     ├─ Job release: Tests, JAR + Frontend-Archiv bauen (nur hier!), GitHub-Release
+                     └─ Job staging ──► deploy-env.yml (staging)
+                                          ├─ gate:   Release vollständig?
+                                          └─ deploy: nur Geändertes → Smoke-Tests → Umgebungsprüfungen
+                                                     → Vermerk „G3 bestanden“ im Release
+Abnahme auf staging → docs/abnahme/X.Y.Z.md (Entscheid: freigegeben / abgelehnt)
+
+Actions → deploy → Version + prod ──► deploy-env.yml (prod)
+                                          ├─ gate:   Release vollständig, nicht abgelehnt, „G3 bestanden“,
+                                          │          Abnahmeprotokoll freigegeben (Link im Lauf)
+                                          └─ deploy: ⏸ Freigabe (Required Reviewer)
+                                                     → Hotfixes enthalten? / Rollback erlaubt?
+                                                     → nur Geändertes → Smoke-Tests → Umgebungsprüfungen
+                                                     → Vermerk „auf prod deployt“ im Release
+```
+
+| Regel | Umsetzung |
+|---|---|
+| Push auf main deployt nichts | Nur `release.yml` (Tag `v*`) und `deploy.yml` (von Hand) rufen `deploy-env.yml` auf. `build.yml` deployt nie. |
+| Jeder Release landet automatisch auf staging | Job `staging` in `release.yml` |
+| prod nur nach den Gates und der Freigabe | Job `gate` (vor der Freigabe) und Environment `prod` mit Required Reviewer. Ist ein Gate rot, wird die Freigabe gar nicht erst angefragt. Gates im Detail: [TESTING.md, Kapitel 11](TESTING.md#11-quality-gates). |
+| prod erhält dieselben Artefakte | Gebaut wird nur im Job `release`. Beide Umgebungen laden dasselbe Asset vom GitHub-Release und prüfen dieselbe `.sha256`. |
+| nichts fest verdrahtet | `INSTANCE_ID` und `APP_URL` aus dem Environment, der Job wählt nur `environment: <name>` |
+| Änderungserkennung pro Umgebung | `scripts/changes.sh backend\|frontend <läuft> <neu>`: die laufende Version kommt aus `APP_URL/backend/version.txt` bzw. `APP_URL/version.txt`. Unbekannte Version (neue Instanz) → alles deployen. |
+| keine parallelen Deployments in dieselbe Umgebung | `concurrency: deploy-<umgebung>`: staging und prod dürfen gleichzeitig, zweimal prod wartet |
+| Wiederverwendung | Ein Workflow `deploy-env.yml` (`workflow_call`) für beide Umgebungen und beide Auslöser. So sind staging und prod garantiert gleich geprüft. |
+
+**Schutz der Umgebung prod** (Settings → Environments):
+
+| Einstellung | staging | prod |
+|---|---|---|
+| Required Reviewers | – | `DuarteSantos8` (als Einzelperson ist *Prevent self-review* aus, siehe TESTING.md Kap. 13) |
+| Deployment branches and tags | Branch `main`, Tags `v*` | Branch `main`, Tags `v*` |
+
+Tags `v*` statt nur `main`: Ein Hotfix-Tag (z.B. `v1.5.1`) liegt auf `hotfix/1.5.1`, nicht auf main. Sein
+`release.yml` deployt nach staging. Würde nur `main` gelten, wäre das blockiert. Ein Feature-Branch kann nie deployen.
+
+**Smoke-Tests** (`scripts/smoke.sh`, nach jedem Deployment, liest nur): Backend und Frontend melden die erwartete
+Version (max. 60 s warten), Frontend (`/`), `config.js` und Web-Konsole (`/tty/`) antworten. Danach die
+Umgebungsprüfungen `./gradlew environmentTest` (TZ-U01–U05), Report als Artifact `environment-test-<umgebung>-<version>`.
+Jeder Fehler macht den Lauf rot.
+
+**Testprotokoll für die freigebende Person:** Der Job `gate` schreibt den Link auf `docs/abnahme/X.Y.Z.md` und auf
+den Release in die Zusammenfassung des Laufs. Wer freigibt, sieht ihn auf derselben Seite wie den Knopf
+*Review deployments*. Im Release selbst steht der Link auf den G3-Lauf.
+
+### Freigabe erst nach Stunden oder Tagen (abgelaufene Credentials)
+
+Die Freigabe kann lange nach dem staging-Deployment kommen. Die Learner-Lab-Credentials gelten nur ca. 4 Stunden.
+Deshalb:
+
+1. Der Schritt *AWS-Zugang pruefen* läuft **nach** der Freigabe und vor dem ersten Zugriff auf AWS. Sind die
+   Credentials abgelaufen, wird der Lauf mit einer klaren Meldung rot, bevor irgendetwas deployt ist.
+2. Lab starten, Secrets erneuern (siehe [Secrets-Konzept](#secrets-konzept)), im Lauf *Re-run failed jobs*.
+   Die Gates laufen dabei nochmals, die Freigabe muss nochmals erteilt werden.
+3. Besser: vor dem Freigeben das Lab starten und die Secrets erneuern.
+
+Die Gates selbst brauchen kein AWS (nur GitHub). Ein abgelaufenes Lab kann also nie eine falsche Freigabe auslösen,
+nur ein Deployment verzögern. In einer Firma löst OIDC das Problem (kurzlebige Credentials pro Lauf).
+
+### Vermutungen aus Auftrag 324-1 geprüft
+
+| Vermutung | Ergebnis | Anpassung |
+|---|---|---|
+| `release.yml` bricht ab, wenn der Tag nicht auf main liegt | stimmt (`git merge-base --is-ancestor … origin/main`) | Tag auf `main` **oder** auf einem Branch `hotfix/*` erlaubt |
+| Änderungserkennung vergleicht bei einem Hotfix-Tag mit dem falschen Tag | stimmt: `git describe` nimmt den nächsten Tag in der Vorgeschichte, nicht die Version auf der Umgebung | `changes.sh` vergleicht mit der laufenden Version der Zielumgebung |
+| Hotfix wird auf GitHub „Latest“ | stimmt (die Release-Action macht jeden neuen Release zu „Latest“) | `make_latest: false`, wenn der Tag nicht auf main liegt. Für das Deployment spielt „Latest“ keine Rolle: Die Instanz lädt immer eine bestimmte Version, auch nach einem Neustart läuft das JAR von der Disk. |
+| Changelog | Abschnitt `## X.Y.Z` steht zuerst nur auf dem Hotfix-Branch | beim Merge nach main bleibt er als eigener Abschnitt, nach Version sortiert |
+
+### Hotfix: Anleitung für den Notfall
+
+Beispiel: Auf prod läuft `1.5.0`, staging hat `1.6.0` in der Abnahme, main hat weitere Commits.
+
+1. **Rollback genügt?** Wenn eine ältere Version, die schon auf prod lief, den Fehler nicht hat: *Actions → deploy*,
+   Version eingeben, `prod`, freigeben. Fertig (siehe Rollback unten).
+2. **Laufende Version auf prod nachsehen:** `curl <prod-URL>/backend/version.txt` und `/version.txt` → `1.5.0`.
+3. **Hotfix-Branch ab genau diesem Tag:**
+   ```bash
+   git fetch --tags
+   git checkout -b hotfix/1.5.1 v1.5.0
+   git push -u origin hotfix/1.5.1
+   ```
+4. **Zuerst der Test, der den Fehler zeigt** (Regressionstest), auf einem Arbeitsbranch committen und pushen:
+   die CI muss **rot** werden. Dann der Fix im nächsten Commit, CI grün.
+5. **Version erhöhen** (PATCH): `version = '1.5.1'` in `build.gradle`, Abschnitt `## 1.5.1 - Datum` in `CHANGELOG.md`.
+6. **PR auf `hotfix/1.5.1`** (nicht auf main), CI grün, mergen.
+7. **Tag auf dem Hotfix-Branch:**
+   ```bash
+   git checkout hotfix/1.5.1 && git pull
+   git tag -a v1.5.1 -m "Hotfix v1.5.1" && git push origin v1.5.1
+   ```
+   `release.yml` erstellt den Release (nicht „Latest“) und deployt ihn nach staging (die Abnahme von 1.6.0 wird
+   unterbrochen). Smoke-Tests und Umgebungsprüfungen müssen grün sein → Vermerk „G3 bestanden“.
+8. **Kurze Abnahme auf staging:** Fehler nicht mehr reproduzierbar, eine Partie spielen → `docs/abnahme/1.5.1.md`
+   mit `**Entscheid:** freigegeben` per PR auf main.
+9. **Nach prod:** *Actions → deploy*, `1.5.1`, `prod`, freigeben. prod bekommt nur die Teile, die sich seit `1.5.0`
+   geändert haben, also nur den Fix.
+10. **Fix zurück nach main:** PR `hotfix/1.5.1` → `main` (Merge, kein Cherry-Pick). Vergisst man das, blockiert die
+    Pipeline den nächsten Release für prod (`v1.5.1` ist nicht in seiner Vorgeschichte).
+11. **staging wieder auf den Kandidaten:** Ein offener Release ohne Fix (`1.6.0`) darf nicht nach prod. Neuer Release
+    von main (enthält den Fix) → automatisch auf staging, Abnahme beginnt neu.
+
+### Rollback
+
+*Actions → deploy*, ältere Version, `prod`. Erlaubt sind nur Versionen mit dem Vermerk „auf prod deployt“ im Release
+(liefen schon auf prod, waren also freigegeben). Ein abgelehnter Release scheitert schon am Gate. Die Freigabe
+braucht es technisch trotzdem (ein Klick, keine neue Abnahme). Deployt wird nur, was sich zwischen den beiden
+Versionen unterscheidet, danach laufen Smoke-Tests und Umgebungsprüfungen.

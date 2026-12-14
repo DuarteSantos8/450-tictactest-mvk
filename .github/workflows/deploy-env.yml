@@ -1,0 +1,199 @@
+name: deploy-env
+
+# Wiederverwendbar: eine Release-Version in EINE Umgebung deployen und danach pruefen.
+# Aufgerufen von release.yml (jeder Release -> staging) und deploy.yml (von Hand, staging oder prod).
+#   gate   -> Release vollstaendig? Fuer prod zusaetzlich die Gates G4 aus docs/TESTING.md
+#   deploy -> (prod: Freigabe im Environment) -> nur Geaendertes deployen -> Smoke-Tests -> Umgebungspruefungen
+# Gebaut wird hier nichts: die Instanz laedt JAR und Frontend-Archiv vom GitHub-Release.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      version:
+        description: 'Version ohne v, z.B. 1.3.0'
+        type: string
+        required: true
+
+env:
+  # Eingaben ueber Variablen statt direkt im Skript (sonst koennte eine Eingabe Befehle einschleusen)
+  VERSION: ${{ inputs.version }}
+  TARGET_ENV: ${{ inputs.environment }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release vollstaendig?
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$VERSION' ist keine Version wie 1.3.0"
+            exit 1
+          fi
+          # alle Assets VOR dem Deployment pruefen (Lehre aus dem Fehlerfall 1.0.3)
+          ASSETS=$(gh release view "v$VERSION" --json assets -q '.assets[].name')
+          for FILE in "tictactest-$VERSION.jar" "tictactest-frontend-$VERSION.zip"; do
+            if ! grep -qx "$FILE" <<< "$ASSETS" || ! grep -qx "$FILE.sha256" <<< "$ASSETS"; then
+              echo "::error::Release v$VERSION hat kein $FILE bzw. $FILE.sha256"
+              exit 1
+            fi
+          done
+
+      # G4: nur fuer prod (siehe docs/TESTING.md, Kapitel 11)
+      - name: 'Gate G4: nicht abgelehnt'
+        if: inputs.environment == 'prod'
+        run: |
+          NAME=$(gh release view "v$VERSION" --json name -q .name)
+          if grep -qi abgelehnt <<< "$NAME"; then
+            echo "::error::v$VERSION ist als abgelehnt markiert und darf nicht nach prod"
+            exit 1
+          fi
+
+      - name: 'Gate G4: G3 auf staging bestanden'
+        if: inputs.environment == 'prod'
+        run: |
+          # den Vermerk schreibt dieser Workflow nach erfolgreichen Pruefungen auf staging in den Release
+          BODY=$(gh release view "v$VERSION" --json body -q .body)
+          if ! grep -q "G3 bestanden" <<< "$BODY"; then
+            echo "::error::v$VERSION hat G3 auf staging nicht bestanden (Smoke-Tests/Umgebungspruefungen)"
+            exit 1
+          fi
+
+      - name: 'Gate G4: Abnahmeprotokoll freigegeben'
+        if: inputs.environment == 'prod'
+        run: |
+          FILE="docs/abnahme/$VERSION.md"
+          if ! gh api "repos/$GH_REPO/contents/$FILE?ref=main" -H "Accept: application/vnd.github.raw" > protokoll.md; then
+            echo "::error::Kein Abnahmeprotokoll $FILE auf main"
+            exit 1
+          fi
+          if ! grep -q '^\*\*Entscheid:\*\* freigegeben' protokoll.md; then
+            echo "::error::Abnahmeprotokoll $FILE gibt v$VERSION nicht frei"
+            exit 1
+          fi
+          # Link fuer die freigebende Person (erscheint in der Zusammenfassung des Laufs)
+          echo "Abnahmeprotokoll: ${{ github.server_url }}/$GH_REPO/blob/main/$FILE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Release: ${{ github.server_url }}/$GH_REPO/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: gate
+    runs-on: ubuntu-latest
+    # Werte (INSTANCE_ID, APP_URL) aus dem Environment, fuer prod wartet der Job hier auf die Freigabe
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars.APP_URL }}
+    # nie zwei Deployments gleichzeitig in dieselbe Umgebung, verschiedene Umgebungen duerfen parallel
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: write # Vermerk im Release
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Learner-Lab-Credentials (gleich fuer beide Umgebungen, Repository-Secrets)
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AWS_DEFAULT_REGION: us-east-1
+      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      # ganze History mit Tags, fuer die Aenderungserkennung und die Hotfix-Pruefung
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Laufende Version und Aenderungen ermitteln
+        id: changes
+        run: |
+          RUNNING_BACKEND=$(curl -fsS "$APP_URL/backend/version.txt" || true)
+          RUNNING_FRONTEND=$(curl -fsS "$APP_URL/version.txt" || true)
+          echo "$TARGET_ENV laeuft mit Backend '$RUNNING_BACKEND', Frontend '$RUNNING_FRONTEND'"
+          BACKEND=$(scripts/changes.sh backend "$RUNNING_BACKEND" "$VERSION")
+          FRONTEND=$(scripts/changes.sh frontend "$RUNNING_FRONTEND" "$VERSION")
+          # erwartete Versionen nach dem Deployment (unveraenderte Teile bleiben auf ihrer Version)
+          [ "$BACKEND" = true ] && EXPECTED_BACKEND=$VERSION || EXPECTED_BACKEND=$RUNNING_BACKEND
+          [ "$FRONTEND" = true ] && EXPECTED_FRONTEND=$VERSION || EXPECTED_FRONTEND=$RUNNING_FRONTEND
+          {
+            echo "backend=$BACKEND"
+            echo "frontend=$FRONTEND"
+            echo "expected_backend=$EXPECTED_BACKEND"
+            echo "expected_frontend=$EXPECTED_FRONTEND"
+            # neuere der beiden laufenden Versionen, fuer die Hotfix-Pruefung
+            echo "running=$(printf '%s\n%s\n' "$RUNNING_BACKEND" "$RUNNING_FRONTEND" | sort -V | tail -1)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      # G4: Eine neuere Version muss alles enthalten, was auf prod laeuft (auch Hotfixes).
+      # Eine aeltere Version (Rollback) muss schon einmal auf prod gelaufen sein.
+      - name: 'Gate G4: Hotfixes enthalten bzw. Rollback erlaubt'
+        if: inputs.environment == 'prod' && steps.changes.outputs.running != ''
+        env:
+          RUNNING: ${{ steps.changes.outputs.running }}
+        run: |
+          NEWEST=$(printf '%s\n%s\n' "$RUNNING" "$VERSION" | sort -V | tail -1)
+          if [ "$NEWEST" = "$VERSION" ]; then
+            if ! git merge-base --is-ancestor "v$RUNNING" "v$VERSION"; then
+              echo "::error::v$VERSION enthaelt nicht alles von v$RUNNING (auf prod), z.B. einen Hotfix"
+              exit 1
+            fi
+          elif ! grep -q "auf prod deployt" <<< "$(gh release view "v$VERSION" --json body -q .body)"; then
+            echo "::error::Rollback nur auf eine Version, die schon auf prod lief"
+            exit 1
+          fi
+
+      # Abgelaufene Credentials frueh und mit klarer Meldung erkennen (auch wenn die Freigabe Tage dauerte)
+      - name: AWS-Zugang pruefen
+        if: steps.changes.outputs.backend == 'true' || steps.changes.outputs.frontend == 'true'
+        run: |
+          # sts get-caller-identity reicht nicht: alte Lab-Credentials funktionieren dafuer noch,
+          # alles andere sperrt das Lab (Policy voc-cancel-cred). Darum eine echte SSM-Abfrage.
+          if ! aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$INSTANCE_ID" > /dev/null; then
+            echo "::error::AWS-Credentials ungueltig oder abgelaufen. Secrets erneuern und 'Re-run failed jobs'."
+            exit 1
+          fi
+
+      - name: Backend deployen
+        if: steps.changes.outputs.backend == 'true'
+        run: scripts/deploy.sh backend "$VERSION"
+
+      - name: Frontend deployen
+        if: steps.changes.outputs.frontend == 'true'
+        run: scripts/deploy.sh frontend "$VERSION"
+
+      - name: Smoke-Tests
+        run: scripts/smoke.sh "$APP_URL" "${{ steps.changes.outputs.expected_backend }}" "${{ steps.changes.outputs.expected_frontend }}"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 25
+
+      - name: Umgebungspruefungen
+        run: ./gradlew environmentTest
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: environment-test-${{ inputs.environment }}-${{ inputs.version }}
+          path: build/reports/tests/environmentTest
+
+      # Vermerk im Release: staging -> "G3 bestanden" (Voraussetzung fuer prod), prod -> "auf prod deployt" (Rollback-Ziel)
+      - name: Vermerk im Release
+        run: |
+          if [ "$TARGET_ENV" = staging ]; then TEXT="G3 bestanden"; else TEXT="auf prod deployt"; fi
+          gh release view "v$VERSION" --json body -q .body > notes.md
+          echo "" >> notes.md
+          echo "- $TEXT ($TARGET_ENV, $(date -u +%F)): ${{ github.server_url }}/$GH_REPO/actions/runs/${{ github.run_id }}" >> notes.md
+          gh release edit "v$VERSION" --notes-file notes.md
+
+      - name: Zusammenfassung
+        run: |
+          {
+            echo "Umgebung: $TARGET_ENV ($APP_URL), Version $VERSION"
+            echo "Backend deployt: ${{ steps.changes.outputs.backend }}, Frontend deployt: ${{ steps.changes.outputs.frontend }}"
+          } >> "$GITHUB_STEP_SUMMARY"

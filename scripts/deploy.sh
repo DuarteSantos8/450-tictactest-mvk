@@ -1,7 +1,8 @@
 #!/bin/bash
-# Deployt einen Teil eines Releases auf die EC2-Instanz (per SSM, ohne SSH) und prueft danach die laufende Version.
+# Deployt einen Teil eines Releases auf die EC2-Instanz (per SSM, ohne SSH).
+# Ob danach die richtige Version laeuft, prueft scripts/smoke.sh.
 # Aufruf: scripts/deploy.sh backend|frontend VERSION
-# Braucht: AWS-Credentials (Umgebungsvariablen), INSTANCE_ID und APP_URL (z.B. http://1.2.3.4)
+# Braucht: AWS-Credentials (Umgebungsvariablen) und INSTANCE_ID
 set -euo pipefail
 PART="$1"
 VERSION="$2"
@@ -24,19 +25,3 @@ if [ "$STATUS" != Success ]; then
   exit 1
 fi
 
-# Von aussen pruefen, dass genau diese Version ausgeliefert wird (max. 60 Sekunden warten)
-if [ "$PART" = backend ]; then
-  URL="$APP_URL/backend/version.txt"
-else
-  URL="$APP_URL/version.txt"
-fi
-for i in $(seq 1 12); do
-  RUNNING=$(curl -fsS "$URL" || true)
-  if [ "$RUNNING" = "$VERSION" ]; then
-    echo "$PART $VERSION laeuft ($URL)"
-    exit 0
-  fi
-  sleep 5
-done
-echo "::error::$URL meldet '$RUNNING' statt '$VERSION'"
-exit 1
