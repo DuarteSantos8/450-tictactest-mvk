@@ -12,9 +12,13 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # vorerst nur staging, die Auswahl der Umgebung folgt mit der Promotion (Auftrag 324-3)
+    environment:
+      name: staging
+      url: ${{ vars.APP_URL }}
     # gleiche Gruppe wie der Deploy-Job in release.yml: nie zwei Deployments gleichzeitig
     concurrency:
-      group: deploy
+      group: deploy-staging
       cancel-in-progress: false
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}

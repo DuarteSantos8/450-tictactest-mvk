@@ -21,9 +21,11 @@ chmod 755 /opt/tictactest /var/www/tictactest
 
 # config.js: Frontend und Web-Konsole laufen auf demselben Server, darum reichen relative Pfade.
 # Die Datei liegt ausserhalb vom Frontend-Ordner, ein Frontend-Deployment kann sie nicht ueberschreiben.
+# environment steuert den Hinweis im Frontend (z.B. "STAGING"), auf prod gibt es keinen.
 cat > /opt/tictactest/config.js <<'EOF'
-// Von der Infrastruktur geschrieben (infra/setup.sh), nicht Teil vom Frontend-Release
+// Von der Infrastruktur geschrieben (infra/modules/tictactest/setup.sh), nicht Teil vom Frontend-Release
 window.TICTACTEST_CONFIG = {
+  environment: '${environment}',
   terminalUrl: '/tty/',
   versionUrl: '/backend/version.txt'
 };
@@ -51,6 +53,7 @@ user nginx;
 events {}
 http {
     include mime.types;
+    server_tokens off; # keine nginx-Version in Headern und Fehlerseiten (interne Information)
 
     server {
         listen 80;
