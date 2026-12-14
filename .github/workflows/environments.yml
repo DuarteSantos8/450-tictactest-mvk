@@ -1,0 +1,21 @@
+name: environments
+
+# Zeigt, dass ein Job je nach environment andere Werte bekommt (Auftrag 324-2, Teil 4).
+# Gibt nur Variablen aus, nie Secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Umgebung'
+        type: choice
+        options: [staging, prod]
+
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - run: |
+          echo "Umgebung:    ${{ inputs.environment }}"
+          echo "APP_URL:     ${{ vars.APP_URL }}"
+          echo "INSTANCE_ID: ${{ vars.INSTANCE_ID }}"

@@ -27,4 +27,8 @@ module "tictactest" {
 
   environment     = "prod"
   public_key_path = "~/.ssh/tictactest-prod.pub" # eigener Schluessel: wer den staging-Schluessel hat, kommt nicht auf prod
+
+  # Unterschiede zu staging (Umgebungsmatrix in docs/environments.md)
+  ssh_cidrs              = [] # kein SSH von aussen, Fehlersuche nur ueber SSM
+  termination_protection = true
 }

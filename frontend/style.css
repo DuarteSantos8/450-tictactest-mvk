@@ -29,3 +29,11 @@ footer {
   margin-top: 1rem;
   color: #1565c0;
 }
+
+.environment {
+  padding: 0.5rem;
+  background: #ef6c00;
+  color: #fff;
+  font-weight: bold;
+  text-align: center;
+}

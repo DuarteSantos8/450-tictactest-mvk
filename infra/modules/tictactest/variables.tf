@@ -20,10 +20,16 @@ variable "public_key_path" {
   type        = string
 }
 
-variable "ssh_cidr" {
-  description = "IP-Bereich, der per SSH zugreifen darf (besser: eigene IP, z.B. 1.2.3.4/32)"
-  type        = string
-  default     = "0.0.0.0/0"
+variable "ssh_cidrs" {
+  description = "IP-Bereiche, die per SSH zugreifen duerfen (besser: eigene IP, z.B. 1.2.3.4/32). Leer = Port 22 zu"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
+
+variable "termination_protection" {
+  description = "Instanz gegen versehentliches Loeschen schuetzen (prod)"
+  type        = bool
+  default     = false
 }
 
 variable "ttyd_version" {

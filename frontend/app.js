@@ -19,6 +19,12 @@ async function start() {
     document.getElementById('backend-version').textContent = 'config.js fehlt';
     return;
   }
+  // Damit niemand aus Versehen auf prod testet: Hinweis in jeder Umgebung ausser prod
+  if (config.environment !== 'prod') {
+    const hint = document.getElementById('environment');
+    hint.textContent = String(config.environment).toUpperCase();
+    hint.hidden = false;
+  }
   document.getElementById('terminal').src = config.terminalUrl;
   document.getElementById('backend-version').textContent = await loadText(config.versionUrl, 'nicht erreichbar');
   // version.txt wird beim Release ins Frontend-Archiv geschrieben, lokal aus dem Repo gibt es sie nicht

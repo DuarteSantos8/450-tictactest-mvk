@@ -36,7 +36,7 @@ Seit Auftrag 324-2 gibt es zwei Umgebungen, staging und prod (siehe [environment
 | Port | Wer | Warum |
 |---|---|---|
 | 80 | alle | Frontend, Terminal und Versionsabfrage über nginx. ttyd selbst hört nur auf `127.0.0.1:7681`. |
-| 22 | `var.ssh_cidr` | nur zur Fehlersuche. Das Deployment braucht SSH nicht (SSM). Besser auf die eigene IP einschränken. |
+| 22 | `var.ssh_cidrs` (prod: niemand) | nur zur Fehlersuche auf staging. Das Deployment braucht SSH nicht (SSM). Besser auf die eigene IP einschränken. |
 
 Raus ist alles erlaubt (Pakete, Download vom GitHub-Release, Verbindung zu SSM).
 
@@ -168,11 +168,17 @@ Actions → deploy → "Run workflow" (Version eingeben) ──► deploy.yml: B
 
 ### Secrets-Konzept
 
+Seit Auftrag 324-2 stehen die Werte pro Umgebung in den GitHub Environments `staging` und `prod`
+(siehe [environments.md](environments.md#github-environments-teil-4)). Die AWS-Credentials bleiben Repository-Secrets,
+weil beide Umgebungen im selben Lab-Konto liegen.
+
+
 | Wert | Wo | Warum |
 |---|---|---|
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | **GitHub Secrets** | Zugang zum AWS-Konto, geheim |
-| `INSTANCE_ID` | **GitHub Variable** | aus `tofu output instance_id`, nicht geheim (ohne AWS-Zugang nutzlos) |
-| `APP_URL` | **GitHub Variable** | `http://<public_ip>`, ist sowieso öffentlich |
+| `INSTANCE_ID` | **Environment Variable** (`staging`, `prod`) | aus `tofu output instance_id`, nicht geheim (ohne AWS-Zugang nutzlos) |
+| `APP_URL` | **Environment Variable** (`staging`, `prod`) | `http://<public_ip>`, ist sowieso öffentlich |
+| SSH-Schlüssel (pro Umgebung einer) | **nicht in GitHub** | nur lokal zur Fehlersuche, die Pipeline braucht ihn nicht (SSM) |
 | `GITHUB_TOKEN` | automatisch | für `gh release view`, gilt nur während des Laufs |
 
 **Secrets vs. Variables:** Secrets sind verschlüsselt, man kann sie nach dem Speichern nicht mehr ansehen, und in Logs
@@ -278,11 +284,10 @@ damit man keine Befehle einschleusen kann.
 |---|---|
 | Rollback | `deploy` mit der alten Version starten |
 | Kaputter Release | Die Prüfung schlägt fehl (Smoke-Test oder Versionsprüfung), der Lauf ist rot. Danach `deploy` mit der letzten guten Version, das dauert ca. 1 Minute. |
-| Nach `tofu destroy` + `tofu apply` | Neue `INSTANCE_ID` und `APP_URL` aus `tofu output` in den GitHub Variables eintragen, dann `deploy` mit der aktuellen Version. Die README-URL ändert sich, weil die Elastic IP neu ist. |
+| Nach `tofu destroy` + `tofu apply` | `infra/update-github-env.sh <umgebung>` (neue `INSTANCE_ID` und `APP_URL`), dann `deploy` mit der aktuellen Version. Die README-URL ändert sich, weil die Elastic IP neu ist. |
 
 ```bash
-gh variable set INSTANCE_ID --body "$(tofu -chdir=infra/envs/staging output -raw instance_id)"
-gh variable set APP_URL     --body "http://$(tofu -chdir=infra/envs/staging output -raw public_ip)"
+infra/update-github-env.sh staging
 gh workflow run deploy -f version=1.1.1
 ```
 

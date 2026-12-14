@@ -137,12 +137,16 @@ jobs:
   deploy:
     needs: release
     runs-on: ubuntu-latest
+    # Jeder Release geht automatisch nach staging. INSTANCE_ID und APP_URL kommen aus dem Environment staging.
+    environment:
+      name: staging
+      url: ${{ vars.APP_URL }}
     defaults:
       run:
         shell: bash # mit pipefail: schlaegt changes.sh fehl, schlaegt auch der Schritt fehl (trotz tee)
-    # nie zwei Deployments gleichzeitig (gleiche Gruppe wie im manuellen deploy.yml)
+    # nie zwei Deployments gleichzeitig in dieselbe Umgebung (gleiche Gruppe wie im manuellen deploy.yml)
     concurrency:
-      group: deploy
+      group: deploy-staging
       cancel-in-progress: false
     env:
       # Learner-Lab-Credentials (laufen nach jeder Session ab, siehe docs/deployment.md)
@@ -150,7 +154,7 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
       AWS_DEFAULT_REGION: us-east-1
-      # nicht geheim, kommen aus "tofu output" und stehen als GitHub Variables
+      # nicht geheim, kommen aus "tofu output" und stehen als Variables im Environment staging
       INSTANCE_ID: ${{ vars.INSTANCE_ID }}
       APP_URL: ${{ vars.APP_URL }}
     steps:

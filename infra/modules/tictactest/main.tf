@@ -35,13 +35,17 @@ resource "aws_security_group" "tictactest" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  # nur zur Fehlersuche, das Deployment laeuft ueber SSM und braucht SSH nicht
-  ingress {
-    description = "SSH"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.ssh_cidr]
+  # nur zur Fehlersuche, das Deployment laeuft ueber SSM und braucht SSH nicht.
+  # Ohne Eintrag in ssh_cidrs (prod) gibt es die Regel gar nicht, Port 22 ist dann zu.
+  dynamic "ingress" {
+    for_each = length(var.ssh_cidrs) > 0 ? [1] : []
+    content {
+      description = "SSH"
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = var.ssh_cidrs
+    }
   }
 
   egress {
@@ -69,12 +73,16 @@ resource "aws_instance" "tictactest" {
   vpc_security_group_ids = [aws_security_group.tictactest.id]
   iam_instance_profile   = data.aws_iam_instance_profile.lab.name
 
+  # Loeschschutz: AWS lehnt Terminate ab (auch tofu destroy), solange er eingeschaltet ist
+  disable_api_termination = var.termination_protection
+
   # Richtet die Instanz beim ersten Start ein (Java, ttyd, nginx, Dienst, config.js). Enthaelt KEINE App-Version,
   # darum muss die Instanz fuer einen neuen Release nicht neu erstellt werden.
   user_data = templatefile("${path.module}/setup.sh", {
     ttyd_version = var.ttyd_version
     ttyd_sha256  = var.ttyd_sha256
     repo         = var.repo
+    environment  = var.environment
   })
   # user_data laeuft nur beim allerersten Start. Aendert sich die Einrichtung, wird darum eine neue Instanz
   # erstellt (die Elastic IP bleibt). Danach muss die App neu deployt werden (siehe docs/deployment.md).

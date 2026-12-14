@@ -263,7 +263,7 @@ flowchart TD
 | State | eine Datei pro Ordner | nur getrennt, wenn man **zusätzlich** `-state=…` bzw. ein Backend pro Umgebung angibt. Sonst überschreibt prod den State von staging | automatisch pro Workspace |
 | `tofu destroy` in der falschen Umgebung | man muss im falschen **Ordner** stehen, der Ordnername steht im Prompt und im Befehl | falsches `-var-file` → zerstört die falsche Umgebung, oder schlimmer: der State passt nicht zu den Variablen | der aktive Workspace ist unsichtbar, man vergisst leicht `workspace select` |
 | Übernahme staging | State-Datei in den Ordner kopieren + `moved`-Blöcke | nichts verschieben, nur Namen | State in den neuen Workspace schieben (`tofu state push`) |
-| Unterschiede (z.B. `prevent_destroy` nur prod) | möglich im Root-Modul der Umgebung | nicht möglich (`lifecycle` kennt keine Variablen) | nicht möglich |
+| Unterschiede (z.B. Löschschutz nur prod) | Variable im Modul-Aufruf der Umgebung | Variable in der `.tfvars` | Bedingung auf `terraform.workspace` |
 
 **Entscheid: Modul + Ordner pro Umgebung.** Die Ressourcen sind nur einmal im Modul beschrieben, jede Umgebung hat
 ihren eigenen State in ihrem eigenen Ordner. Man sieht immer, wo man ist (`infra/envs/prod`), und ein Fehler mit
@@ -329,4 +329,54 @@ Der State von prod wurde nie gelesen, weil er in einem anderen Ordner liegt.
 
 Nach dem Wiederaufbau hat staging eine neue Instanz-ID und eine neue IP (die Elastic IP wurde mitgelöscht). Darum:
 Release 1.2.3 neu deployt und die GitHub Variables `INSTANCE_ID` und `APP_URL` mit `tofu output` aktualisiert. Das
-Release-Deployment geht damit weiterhin auf staging. Die Umstellung auf GitHub Environments folgt in Teil 4.
+Release-Deployment geht damit weiterhin auf staging.
+
+### GitHub Environments (Teil 4)
+
+In GitHub gibt es die Environments `staging` und `prod`. Beide haben **dieselben Namen** für die Variablen, nur die
+Werte unterscheiden sich. Darum ist der Deploy-Code für beide Umgebungen gleich, nur `environment:` ändert sich.
+
+| Wert | Wo | Warum |
+|---|---|---|
+| `INSTANCE_ID`, `APP_URL` | **Environment Variable** in `staging` und `prod` | pro Umgebung verschieden, nicht geheim |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | **Repository Secret** | im Lab liegen beide Umgebungen im selben Konto, also gleiche Credentials |
+| SSH-Schlüssel | **nicht in GitHub** | die Pipeline deployt über SSM, SSH braucht nur der Mensch zur Fehlersuche |
+| OpenTofu-State | **nicht in GitHub** | enthält alle Details der Infrastruktur, bleibt lokal (`.gitignore`) |
+
+Die alten Repository-Variablen `INSTANCE_ID` und `APP_URL` sind gelöscht. Sonst würde ein Job ohne `environment:`
+still die alten Werte bekommen, statt zu scheitern.
+
+```bash
+infra/update-github-env.sh staging   # legt das Environment an und setzt INSTANCE_ID + APP_URL aus "tofu output"
+infra/update-github-env.sh prod
+```
+
+- `release.yml` (Job `deploy`) und `deploy.yml` laufen mit `environment: staging`. Ein Release landet wie bisher
+  automatisch auf staging, jetzt mit den Werten von staging. GitHub zeigt unter *Deployments*, welche Version wann
+  nach staging ging, mit Link auf `APP_URL`.
+- Der Workflow `environments` (*Run workflow*, Umgebung wählen) gibt `APP_URL` und `INSTANCE_ID` der gewählten
+  Umgebung aus. Er gibt nur Variablen aus, keine Secrets.
+- **Nach `tofu destroy` + `tofu apply`** ändern sich `INSTANCE_ID` und `APP_URL` (neue Elastic IP). Bei einem
+  `apply`, das nur die Instanz ersetzt, ändert sich `INSTANCE_ID`. Damit man keinen Wert vergisst und nichts ins
+  falsche Environment schreibt, setzt man sie nie von Hand, sondern immer mit `infra/update-github-env.sh <umgebung>`.
+  Das Skript liest die Werte aus dem State der richtigen Umgebung.
+
+### Unterschiede zwischen staging und prod (Teil 5)
+
+| Anforderung aus der Matrix | Umsetzung | kommt aus |
+|---|---|---|
+| Hinweis „STAGING“ im Frontend, auf prod keiner | `setup.sh` schreibt `environment: 'staging'` bzw. `'prod'` in `config.js`. `app.js` zeigt den Namen gross an, ausser auf prod. Lokal steht `'dev'`. | Konfiguration (`config.js`), nicht das Artefakt |
+| prod: kein SSH von aussen | Modul-Variable `ssh_cidrs`, prod setzt `[]`. Dann gibt es die Regel für Port 22 gar nicht. | Infrastruktur |
+| prod kann nicht versehentlich gelöscht werden | Modul-Variable `termination_protection = true` auf prod → `disable_api_termination`. Ein `tofu destroy` auf prod scheitert, bis man sie bewusst auf `false` setzt. | Infrastruktur |
+| keine internen Informationen nach aussen | nginx mit `server_tokens off` (keine Version im Header und auf Fehlerseiten). Gleich auf beiden Umgebungen, damit staging prod gleicht. | Infrastruktur |
+| Instanzgrösse pro Umgebung | Variable `instance_type` im Modul (beide `t2.micro`) | Infrastruktur |
+
+**`prevent_destroy` nur für prod?** Geht mit unserem Ansatz nicht: `lifecycle` akzeptiert keine Variablen, und die
+Ressource ist nur einmal im Modul beschrieben. Man müsste das Modul kopieren, das widerspricht „keine
+Copy-Paste-Infrastruktur“. Darum der Löschschutz von AWS über eine normale Variable.
+
+Nicht umgesetzt: Wiederherstellen von Frontend-Dateien auf prod (das Frontend liegt auf der Instanz, nicht in S3 mit
+Versionierung). Ein kaputtes Frontend stellt man mit dem Deployment des alten Release wieder her.
+
+`config.js` und nginx stehen in `setup.sh` (`user_data`). Die Änderung ersetzt darum beide Instanzen (die Elastic IP
+bleibt). Danach: `infra/update-github-env.sh` für beide Umgebungen und die laufende Version neu deployen.
