@@ -3,7 +3,16 @@
 Alle wichtigen Änderungen an TicTacTest. Die Versionsnummern folgen `MAJOR.MINOR.PATCH`
 (siehe [RELEASE.md](RELEASE.md)). Der neuste Release steht immer zuoberst.
 
-## 1.4.0 - 2026-12-14
+## 1.5.0 - 2026-12-14
+
+### Fixed
+- Spiel: Meldung bei ungültiger Eingabe nennt wieder die Felder 0-8 (Fehler aus dem abgelehnten Release 1.4.0),
+  mit Regressionstest.
+
+### Changed
+- Frontend: Anleitung erklärt, dass das Spiel bei ungültiger Eingabe nochmals fragt.
+
+## 1.4.0 - 2026-12-14 (abgelehnt)
 
 ### Changed
 - Spiel: Meldung bei ungültiger Eingabe sagt jetzt auch, dass man Enter drücken muss (nur Backend).

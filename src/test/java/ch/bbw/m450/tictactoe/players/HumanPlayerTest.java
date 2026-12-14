@@ -49,6 +49,16 @@ class HumanPlayerTest implements WithAssertions {
 		assertThat(out.capturedLines()).filteredOn(line -> line.startsWith("invalid input")).hasSize(4);
 	}
 
+	// regression test for the rejected release 1.4.0: the message named the fields 1-9 instead of 0-8
+	@Test
+	@StdIo({ "9", "4" })
+	void invalidInputMessageNamesTheFieldsOnTheBoard(StdOut out) {
+		new HumanPlayer().play(emptyBoard(), Stone.CROSS);
+
+		assertThat(out.capturedLines()).filteredOn(line -> line.startsWith("invalid input"))
+				.singleElement(as(STRING)).contains("(0-8)");
+	}
+
 	@Test
 	@StdIo({ "a", "b", "c", "d", "e" })
 	void givesUpAfterFiveInvalidInputs() {
