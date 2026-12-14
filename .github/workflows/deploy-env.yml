@@ -173,6 +173,9 @@ jobs:
           distribution: zulu
           java-version: 25
 
+      # Gradle-Downloads cachen (ohne Cache lehnt Maven Central zu viele Anfragen ab: 429 Too Many Requests)
+      - uses: gradle/actions/setup-gradle@v6
+
       - name: Umgebungspruefungen
         run: ./gradlew environmentTest
 
