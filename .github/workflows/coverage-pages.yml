@@ -38,10 +38,10 @@ jobs:
       - name: Coverage-Wert bestimmen
         run: echo "COVERAGE=$(bash scripts/coverage.sh)" >> "$GITHUB_ENV"
 
-      # Bestehende Historie vom gh-pages-Branch holen (beim ersten Mal noch leer)
+      # Bestehende Historie vom gh-pages-Branch holen. Schlaegt das fehl, bricht der Lauf ab,
+      # sonst wuerde der push -f unten die ganze Historie durch eine leere ersetzen
       - name: Bisherige Historie holen
         uses: actions/checkout@v7
-        continue-on-error: true
         with:
           ref: gh-pages
           path: gh-pages

@@ -2,6 +2,7 @@ package ch.bbw.m450.tictactoe.players;
 
 import static ch.bbw.m450.tictactoe.Boards.emptyBoard;
 import static ch.bbw.m450.tictactoe.Boards.toBoard;
+import static ch.bbw.m450.tictactoe.Outputs.invalidInputMessages;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -52,7 +53,7 @@ class HumanPlayerTest implements WithAssertions {
 		var player = new HumanPlayer();
 
 		assertThat(player.play(emptyBoard(), Stone.CROSS)).isEqualTo(4);
-		assertThat(out.capturedLines()).filteredOn(line -> line.startsWith("invalid input")).hasSize(4);
+		assertThat(invalidInputMessages(out)).hasSize(4);
 	}
 
 	// regression test for the rejected release 1.4.0: the message named the fields 1-9 instead of 0-8
@@ -61,8 +62,7 @@ class HumanPlayerTest implements WithAssertions {
 	void invalidInputMessageNamesTheFieldsOnTheBoard(StdOut out) {
 		new HumanPlayer().play(emptyBoard(), Stone.CROSS);
 
-		assertThat(out.capturedLines()).filteredOn(line -> line.startsWith("invalid input"))
-				.singleElement(as(STRING)).contains("(0-8)");
+		assertThat(invalidInputMessages(out)).singleElement(as(STRING)).contains("(0-8)");
 	}
 
 	@Test
@@ -100,7 +100,17 @@ class HumanPlayerTest implements WithAssertions {
 		System.setIn(new ByteArrayInputStream(("1".repeat(150) + "\n4\n").getBytes(StandardCharsets.UTF_8)));
 
 		assertThat(new HumanPlayer().play(emptyBoard(), Stone.CROSS)).isEqualTo(4);
-		assertThat(out.capturedLines()).filteredOn(line -> line.startsWith("invalid input")).hasSize(1);
+		assertThat(invalidInputMessages(out)).hasSize(1);
+	}
+
+	// exactly 100 characters are kept: 100 spaces and a "4" stay invalid, the "4" is cut off
+	@Test
+	@StdIo
+	void keepsAtMostOneHundredCharacters(StdOut out) {
+		System.setIn(new ByteArrayInputStream((" ".repeat(100) + "4\n5\n").getBytes(StandardCharsets.UTF_8)));
+
+		assertThat(new HumanPlayer().play(emptyBoard(), Stone.CROSS)).isEqualTo(5);
+		assertThat(invalidInputMessages(out)).hasSize(1);
 	}
 
 	@Test
@@ -109,11 +119,12 @@ class HumanPlayerTest implements WithAssertions {
 		System.setIn(new ByteArrayInputStream("4".getBytes(StandardCharsets.UTF_8)));
 
 		assertThat(new HumanPlayer().play(emptyBoard(), Stone.CROSS)).isEqualTo(4);
+		assertThat(out.capturedString()).contains("where to put the next CROSS? (0-8): ");
 	}
 
 	@Test
 	@StdIo
-	void brokenInputIsReported(StdOut out) { // out: Pioneer restores System.in after the test
+	void brokenInputIsReported(StdOut out) {
 		System.setIn(new InputStream() {
 			@Override
 			public int read() throws IOException {
@@ -123,5 +134,6 @@ class HumanPlayerTest implements WithAssertions {
 
 		assertThatThrownBy(() -> new HumanPlayer().play(emptyBoard(), Stone.CROSS))
 				.isInstanceOf(UncheckedIOException.class);
+		assertThat(out.capturedString()).contains("where to put the next CROSS? (0-8): ");
 	}
 }

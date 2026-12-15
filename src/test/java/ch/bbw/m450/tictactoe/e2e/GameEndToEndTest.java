@@ -1,9 +1,9 @@
 package ch.bbw.m450.tictactoe.e2e;
 
+import static ch.bbw.m450.tictactoe.Outputs.invalidInputMessages;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.List;
 
 import org.assertj.core.api.WithAssertions;
 import org.junit.jupiter.api.Tag;
@@ -101,6 +101,16 @@ class GameEndToEndTest implements WithAssertions {
 		assertThat(out.capturedString()).endsWith("game aborted: no more input\n");
 	}
 
+	// E2E-08: the perfect player calculates all possible games (minimax), that must not block
+	// the game: a complete game of two perfect players has to be finished within one second
+	@Test
+	@StdIo
+	@Timeout(value = 1, threadMode = ThreadMode.SEPARATE_THREAD)
+	void twoPerfectPlayersFinishWithinOneSecond(StdOut out) {
+		assertThat(TicTacToeMain.play(new PerfectPlayer(), new PerfectPlayer())).isNull();
+		assertThat(out.capturedString()).endsWith("it's a draw!\n");
+	}
+
 	// E2E-09: endless invalid input (e.g. "yes abc | java -jar ...") must not keep the game busy
 	// forever: after 5 invalid inputs for the same move the game stops
 	@Test
@@ -112,36 +122,26 @@ class GameEndToEndTest implements WithAssertions {
 		assertThat(out.capturedString()).endsWith("game aborted: too many invalid inputs\n");
 	}
 
-	// E2E-08: the perfect player calculates all possible games (minimax), that must not block
-	// the game: a complete game of two perfect players has to be finished within one second
-	@Test
-	@StdIo
-	@Timeout(value = 1, threadMode = ThreadMode.SEPARATE_THREAD)
-	void twoPerfectPlayersFinishWithinOneSecond(StdOut out) {
-		assertThat(TicTacToeMain.play(new PerfectPlayer(), new PerfectPlayer())).isNull();
-		assertThat(out.capturedString()).endsWith("it's a draw!\n");
-	}
-
 	// E2E-10 (regression test F-05, hotfix 1.5.1): like on the server (-Xmx64m) one very long line must not
 	// crash the game with an OutOfMemoryError. Runs the game in its own JVM with little memory.
 	@Test
-	@Timeout(30)
+	@Timeout(value = 30, threadMode = ThreadMode.SEPARATE_THREAD)
 	void veryLongLineDoesNotCrashTheGame() throws Exception {
 		var java = ProcessHandle.current().info().command().orElseThrow();
 		var game = new ProcessBuilder(java, "-Xmx32m", "-cp", System.getProperty("java.class.path"),
 				TicTacToeMain.class.getName()).redirectErrorStream(true).start();
-		try (var keyboard = game.getOutputStream()) {
-			keyboard.write("1".repeat(50_000_000).getBytes(StandardCharsets.US_ASCII));
-			keyboard.write("\n3\n4\n5\n".getBytes(StandardCharsets.US_ASCII));
-		} catch (IOException e) {
-			// the game has already ended (e.g. crashed), its output below shows why
+		try {
+			try (var keyboard = game.getOutputStream()) {
+				keyboard.write("1".repeat(50_000_000).getBytes(StandardCharsets.US_ASCII));
+				keyboard.write("\n3\n4\n5\n".getBytes(StandardCharsets.US_ASCII));
+			} catch (IOException e) {
+				// the game has already ended (e.g. crashed), its output below shows why
+			}
+			var output = new String(game.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+
+			assertThat(output).doesNotContain("OutOfMemoryError").endsWith(X_WINS);
+		} finally {
+			game.destroy(); // no game process is left over, also not after a timeout
 		}
-		var output = new String(game.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-
-		assertThat(output).doesNotContain("OutOfMemoryError").endsWith(X_WINS);
-	}
-
-	private static List<String> invalidInputMessages(StdOut out) {
-		return Arrays.stream(out.capturedLines()).filter(line -> line.startsWith("invalid input")).toList();
 	}
 }

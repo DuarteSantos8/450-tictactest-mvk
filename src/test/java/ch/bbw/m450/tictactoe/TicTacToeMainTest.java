@@ -123,14 +123,6 @@ class TicTacToeMainTest implements WithAssertions {
 	}
 
 	@Test
-	@StdIo({ "3", "4", "5" }) // the human (X) plays the middle row, the greedy player only gets 0 and 1
-	void mainLetsTheHumanWinWithTheMiddleRow(StdOut out) {
-		TicTacToeMain.main(new String[0]);
-
-		assertThat(out.capturedString()).contains("...and the winner is: CROSS");
-	}
-
-	@Test
 	// only an empty line, then the input ends. A plain @StdIo without values would not replace
 	// System.in at all, the test would then wait for the real keyboard (e.g. in PITest)
 	@StdIo("")
