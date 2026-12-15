@@ -21,9 +21,9 @@ variable "public_key_path" {
 }
 
 variable "ssh_cidrs" {
-  description = "IP-Bereiche, die per SSH zugreifen duerfen (besser: eigene IP, z.B. 1.2.3.4/32). Leer = Port 22 zu"
+  description = "IP-Bereiche, die per SSH zugreifen duerfen (z.B. eigene IP 1.2.3.4/32). Leer = Port 22 zu, Zugriff ueber SSM"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
 }
 
 variable "termination_protection" {

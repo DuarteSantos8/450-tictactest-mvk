@@ -14,7 +14,7 @@ Wann ein Release weiter darf und wer entscheidet, steht im Testkonzept: [TESTING
 | Konfiguration | `config.js` (Pfade), systemd-Unit (`-m 5`, `-Xmx64m`), nginx-Konfiguration, GitHub Variables `INSTANCE_ID`, `APP_URL` |
 | Artefakt | `tictactest-X.Y.Z.jar` und `tictactest-frontend-X.Y.Z.zip` aus dem GitHub-Release |
 | Daten | heute keine (jede Partie ist ein eigener Prozess und weg, wenn er endet). Dazu kommt der OpenTofu-State. |
-| Personen | ich (Entwickler, SSH/SSM, Lab-Credentials), die Pipeline (Secrets), alle Spielenden (nur Port 80) |
+| Personen | ich (Entwickler, SSM, Lab-Credentials), die Pipeline (Secrets), alle Spielenden (nur Port 80) |
 
 **Welche Probleme hätte eine zweite Umgebung verhindert?**
 - Verhindert: Der Fehlerfall mit `1.0.3` ([deployment.md](deployment.md#nachweis-der-trennung-24112026)) hinterliess einen
@@ -68,7 +68,7 @@ welche Version wo läuft, und Hotfixes brauchen einen eigenen Weg (Szenario C).
 | Was löst ein Deployment aus? | Entwickler von Hand | ein Release (Tag `v*`), automatisch **U** | Workflow `deploy` (Umgebung prod) mit Gates und Freigabe **U** |
 | Debug-Ausgaben, Log-Level | alles, Stacktraces sichtbar | wie prod, zusätzlich Logs per SSM lesbar | keine Stacktraces an Spielende, Logs nur über `journalctl` **K** |
 | Daten (falls Rangliste) | Testdaten, dürfen verloren gehen | nur Testdaten, keine echten Daten, darf verloren gehen | echte Daten, tägliches Backup (EBS-Snapshot), Verlust nicht erlaubt **K** |
-| Zugriff | Entwickler: alles | Team: App, Logs per SSM, SSH nur eigene IP | Spielende: nur Port 80. SSM nur Pipeline/Betrieb, kein SSH **U** (Port 22 zu) |
+| Zugriff | Entwickler: alles | Team: App, Logs per SSM, kein SSH **U** (Port 22 zu) | Spielende: nur Port 80. SSM nur Pipeline/Betrieb, kein SSH **U** (Port 22 zu) |
 | Grösse | Laptop | `t2.micro` | `t2.micro` **U** (im Lab gleich wie staging, konzeptionell grösser **K**) |
 | Darf jederzeit abgebaut werden? | ja | ja, kann mit `tofu apply` + `deploy` neu aufgebaut werden | nein, nur geplant und angekündigt |
 | Woran erkennt man die Umgebung? | `localhost`, Banner „DEV“ | Banner „STAGING“ im Frontend, eigener Name `tictactest-staging` in AWS **U** | kein Banner, Name `tictactest-prod` **U** |
@@ -79,8 +79,8 @@ welche Version wo läuft, und Hotfixes brauchen einen eigenen Weg (Szenario C).
 **Strittige Punkte und Entscheid:**
 - _Gleiche Grösse für staging und prod?_ Für echte Produktionsnähe müsste staging gleich gross sein. Im Lab genügt
   `t2.micro` für beide, darum ist die Frage hier nur konzeptionell.
-- _SSH auf staging?_ Erlaubt (nur eigene IP), weil man dort Fehler suchen muss. Auf prod nicht, dort reichen SSM und
-  `journalctl`.
+- _SSH auf staging?_ Nein (seit 15.12.2026). Zuerst war es erlaubt, um Fehler zu suchen, stand aber für alle IPs offen.
+  Fehlersuche geht auf beiden Umgebungen über SSM und `journalctl`.
 - _Darf staging jederzeit abgebaut werden?_ Ja, solange gerade keine Abnahme läuft. Ein Wiederaufbau dauert mit
   `tofu apply` und `deploy` wenige Minuten.
 
@@ -93,14 +93,14 @@ Das ist gesichert, weil beide aus **demselben** OpenTofu-Code entstehen.
 | Unterschied | kommt aus |
 |---|---|
 | IP/URL, Instanz-ID | Infrastruktur (`tofu output`) → GitHub Environment |
-| Name in AWS (`tictactest-staging`/`-prod`), SSH offen/zu | Infrastruktur (Variable `environment`, eigener Ordner `infra/envs/…`) |
+| Name in AWS (`tictactest-staging`/`-prod`), Löschschutz nur prod | Infrastruktur (Variable `environment`, eigener Ordner `infra/envs/…`) |
 | Banner „STAGING“ | Konfiguration (`config.js` mit `environment: 'staging'`) |
 | laufende Version | Deployment (zeitweise unterschiedlich, das ist gewollt) |
 
 Aus dem **Artefakt** kommt nie ein Unterschied: Es wird nicht pro Umgebung gebaut.
 
 **Damit niemand aus Versehen auf prod testet:** auffälliges Banner „STAGING“ auf staging, unterschiedliche Namen und
-eigener Ordner und State pro Umgebung, prod-Deployment nur über `deploy` mit Gates und Freigabe, kein SSH auf prod.
+eigener Ordner und State pro Umgebung, prod-Deployment nur über `deploy` mit Gates und Freigabe, kein SSH.
 
 ## 3. Szenarien
 
@@ -367,7 +367,7 @@ infra/update-github-env.sh prod
 | Anforderung aus der Matrix | Umsetzung | kommt aus |
 |---|---|---|
 | Hinweis „STAGING“ im Frontend, auf prod keiner | `setup.sh` schreibt `environment: 'staging'` bzw. `'prod'` in `config.js`. `app.js` zeigt den Namen gross an, ausser auf prod. Lokal steht `'dev'`. | Konfiguration (`config.js`), nicht das Artefakt |
-| prod: kein SSH von aussen | Modul-Variable `ssh_cidrs`, prod setzt `[]`. Dann gibt es die Regel für Port 22 gar nicht. | Infrastruktur |
+| kein SSH von aussen (zuerst nur prod, seit 15.12.2026 auch staging) | Modul-Variable `ssh_cidrs`, Default `[]`. Dann gibt es die Regel für Port 22 gar nicht. | Infrastruktur |
 | prod kann nicht versehentlich gelöscht werden | Modul-Variable `termination_protection = true` auf prod → `disable_api_termination`. Ein `tofu destroy` auf prod scheitert, bis man sie bewusst auf `false` setzt. | Infrastruktur |
 | keine internen Informationen nach aussen | nginx mit `server_tokens off` (keine Version im Header und auf Fehlerseiten). Gleich auf beiden Umgebungen, damit staging prod gleicht. | Infrastruktur |
 | Instanzgrösse pro Umgebung | Variable `instance_type` im Modul (beide `t2.micro`) | Infrastruktur |
