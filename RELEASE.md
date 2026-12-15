@@ -102,6 +102,8 @@ Nach `MAJOR.MINOR.PATCH` (Tabelle oben). Sie wird in `build.gradle` eingetragen 
 **Wie wird ein Release-Tag erstellt?**
 Mit `git tag -a vX.Y.Z -m "Release vX.Y.Z"` auf dem aktuellen `main` und `git push origin vX.Y.Z`.
 `-a` erstellt einen annotierten Tag (mit Autor, Datum und Nachricht).
+Einzige Ausnahme ist ein Hotfix: Dort liegt der Tag auf dem Branch `hotfix/X.Y.Z` (ab der Version, die auf prod
+läuft). Der Workflow erlaubt nur `main` oder `hotfix/*`. Ablauf: [deployment.md](docs/deployment.md#hotfix-anleitung-für-den-notfall).
 
 **Welcher Commit gehört zu einem Release?**
 Genau der Commit, auf den der Tag zeigt. Er steht auch im Text vom GitHub Release (`Commit: …`).
@@ -152,6 +154,9 @@ ein Spiel (Eingabe `3`, `4`, `5`), das X gewinnen muss.
 | v1.0.1 (25.10.2026) | `gh release download v1.0.1` | `tictactest-1.0.1.jar: OK` | Frage „where to put the next CROSS?“, „...and the winner is: CROSS“ | erfolgreich |
 | v1.0.2 (25.10.2026) | `gh release download v1.0.2` | `tictactest-1.0.2.jar: OK` | Eingabe `abc, 3, 9, 4, 5`: 2 × „invalid input“, dann „...and the winner is: CROSS“ | erfolgreich |
 | v1.0.3 (25.10.2026) | `gh release download v1.0.3` | `tictactest-1.0.3.jar: OK` | `3, 4, 5` → X gewinnt; leere Eingabe → „game aborted: no more input“; `yes abc \| java -jar …` → „game aborted: too many invalid inputs“ | erfolgreich |
+
+Ab 1.1.0 wird jeder Release im Browser getestet (Web-Konsole), ab 1.3.0 auf staging mit einem Abnahmeprotokoll pro
+Version in [docs/abnahme/](docs/abnahme/). Diese Protokolle ersetzen die Tabelle oben.
 
 ## Hinweis zu älteren Tags
 

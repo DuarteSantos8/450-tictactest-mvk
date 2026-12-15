@@ -1,7 +1,7 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 1.5
+**Dokument-Version:** 1.6
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
@@ -23,6 +23,7 @@ die Quality Gates, Freigabe und Rollback. Umgebungen und Promotion-Ablauf stehen
 | 1.3 | 15.12.2026 | Testduplikate entfernt, Grenztest 100 Zeichen (Mutation Score 100 %) |
 | 1.4 | 15.12.2026 | Gradle 9.9.4, JaCoCo 0.8.16, PITest 1.31.0 (neuste stabile Versionen), Zahlen erneut geprüft |
 | 1.5 | 15.12.2026 | Widerspruch Java-Version (Corretto auf der Instanz) behoben, TZ-11 präzisiert, TZ-14 für Release und Freigabe, jedes Gate-Kriterium mit Testziel, Hinweis zu den älteren Abnahmeprotokollen korrigiert |
+| 1.6 | 15.12.2026 | PerfectPlayer gewinnt sofort (TC-20, test-first), E2E-08 als Performance-Test zu den Unit-Tests, Abbruchbedingungen, Abnahme mit Playwright **und** von Hand, offene Risiken (Leerlauf-DoS, Java-Patch-Version), G4-Kriterium „G3 bestanden“ genauer beschrieben |
 
 ## 1. Einleitung
 
@@ -50,7 +51,7 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
 - **TZ-06:** Ein-/Ausgabe funktioniert: `HumanPlayer` liest die Eingabe, `toString` und `main`
   geben das Brett richtig aus (StdIn/StdOut-Tests mit Pioneer).
 - **TZ-07:** Der `PerfectPlayer` verliert nie (als X und als O), blockt, wenn der Gegner gewinnen
-  könnte, und gewinnt, wenn er kann.
+  könnte, gewinnt sofort, wenn er kann, und braucht für ein ganzes Spiel weniger als 1 s.
 - **TZ-08:** Mindestens 90 % Branch-Coverage (wird im Build erzwungen).
 - **TZ-09:** Ein ganzes Spiel über `main()` funktioniert von der ersten Eingabe bis zum Resultat;
   ungültige oder böswillige Eingaben bringen das Spiel nicht zum Absturz oder Hängen (E2E).
@@ -80,9 +81,10 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
 
 | Stufe | Was | Wo | Anzahl |
 |---|---|---|---|
-| Unit-Tests (Basis) | einzelne Methoden und Player, schnell | `./gradlew test` | 51 |
-| Integration | `play(...)` mit echten Playern (ganze Spiele in `TicTacToeMainTest`, jqwik) | `./gradlew test` | in den 51 enthalten |
-| End-to-End / System (Spitze) | ganzes Spiel über `main()` mit Tastatureingabe und Ausgabe. E2E-01–09 in derselben JVM, E2E-10 als eigener Prozess mit `-Xmx32m` | `./gradlew e2eTest` | 10 |
+| Unit-Tests (Basis) | einzelne Methoden und Player, schnell | `./gradlew test` | 55 |
+| Integration | `play(...)` mit echten Playern (ganze Spiele in `TicTacToeMainTest`, jqwik) | `./gradlew test` | in den 55 enthalten |
+| Performance | zwei `PerfectPlayer` spielen ein ganzes Spiel in < 1 s (`PerfectPlayerTest`, `@Timeout`) | `./gradlew test` | in den 55 enthalten |
+| End-to-End / System (Spitze) | ganzes Spiel über `main()` mit Tastatureingabe und Ausgabe. E2E-01–07 und E2E-09 in derselben JVM, E2E-10 als eigener Prozess mit `-Xmx32m` | `./gradlew e2eTest` | 9 |
 | Release-Smoke-Test | das fertige JAR wird mit `java -jar` als eigener Prozess gestartet | `release.yml` | 1 |
 
 Von Hand gespielt wird bei der Abnahme auf staging (Kapitel 13, Protokolle in `docs/abnahme/`). Dazu kommen:
@@ -156,7 +158,7 @@ void isWinDetectsALineOnlyForItsOwnColor(String pattern, Stone color, boolean ex
 | `HumanPlayer` | ja | `HumanPlayerTest` | mit Pioneer: Eingabe lesen, ungültige Eingabe / besetztes Feld → nochmals fragen, zu lange Zeile, Eingabeende, kaputte Eingabe |
 | ganzes Spiel über `main()` | ja | `GameEndToEndTest` | E2E: Sieg X, Sieg O, Unentschieden, ungültige/böswillige Eingaben, DoS, lange Zeile mit wenig Speicher (Abschnitt 7.1) |
 | `GreedyPlayer` | ja | `ComputerPlayersTest` | nimmt das erste freie Feld; volles Brett → Exception |
-| `PerfectPlayer` | ja | `PerfectPlayerTest`, `PerfectPlayerPropertiesTest`, `ComputerPlayersTest`, `TicTacToeMainTest` | blockt, gewinnt wenn möglich, gewinnt gegen Greedy, verliert nie als X und als O (jqwik), volles Brett → Exception |
+| `PerfectPlayer` | ja | `PerfectPlayerTest`, `PerfectPlayerPropertiesTest`, `ComputerPlayersTest`, `TicTacToeMainTest` | blockt, gewinnt sofort wenn möglich, gewinnt gegen Greedy, verliert nie als X und als O (jqwik), volles Brett → Exception, ganzes Spiel < 1 s |
 | `Stone.opponent()` | ja | `TicTacToeMainTest` | beide Farben |
 
 **Gemessene Abdeckung (JaCoCo):**
@@ -165,7 +167,7 @@ void isWinDetectsALineOnlyForItsOwnColor(String pattern, Stone color, boolean ex
 |---|---|---|
 | Branch-Coverage | **100 %** (108 von 108) | min. 90 % (im Build erzwungen) |
 | Line-Coverage | **98.9 %** (88 von 89) | – |
-| Mutation Score (PITest) | **100 %** (86 von 86 Mutanten gekillt) | min. 90 % (im Build erzwungen) |
+| Mutation Score (PITest) | **100 %** (88 von 88 Mutanten gekillt) | min. 90 % (im Build erzwungen) |
 
 Stand 15.12.2026, `./gradlew clean check pitest` auf `main`. Die eine nicht abgedeckte Zeile ist der unsichtbare
 Standard-Konstruktor von `TicTacToeMain` (nur statische Methoden). Die Grenze `line.length() < MAX_LINE_LENGTH`
@@ -178,6 +180,13 @@ in `HumanPlayer.readLine()` prüft `keepsAtMostOneHundredCharacters` (100 Leerze
   über GitHub Actions.
 - **Pass-/Fail-Kriterien:** siehe Gate G1 in Kapitel 11 (alle Tests grün, Branch-Coverage und Mutation Score
   ≥ 90 %, sonst kein Merge auf `main`).
+- **Abbruchbedingungen:** Ein Testlauf wird abgebrochen und gilt als nicht bestanden, wenn
+  - der Build nicht kompiliert (dann laufen gar keine Tests),
+  - ein Test länger als sein Timeout braucht (E2E 5 s bzw. 30 s, Performance 1 s, Umgebungsprüfung 20 s),
+  - die Umgebung für Smoke-Test oder Umgebungsprüfung nicht erreichbar ist oder die AWS-Credentials abgelaufen sind
+    (Lauf rot, nichts wird deployt),
+  - bei der Abnahme ein Fehler der Klasse kritisch auftaucht (Kapitel 12): Die restlichen Fälle werden nicht mehr
+    durchgeführt, der Release ist abgelehnt.
 
 ## 6. Testumgebung und Testinfrastruktur
 
@@ -217,7 +226,7 @@ in `HumanPlayer.readLine()` prüft `keepsAtMostOneHundredCharacters` (100 Leerze
 | das Spiel läuft als Benutzer `tictactest`, nicht als root | Prozess-Benutzer ist nicht sichtbar | `User=tictactest` in `setup.sh`, Review im PR. Bei Bedarf per SSM: `ps -o user= -C java` |
 | `-Xmx64m` und höchstens 5 Partien (`-m 5`) | Speicherlimit ist nicht sichtbar | `setup.sh`, Review. E2E-10 prüft das Verhalten mit wenig Speicher |
 | keine AWS-Keys auf der Instanz | Dateien auf der Instanz sind nicht sichtbar | `LabInstanceProfile` statt Keys, `setup.sh` enthält keine Secrets, Review |
-| gleiche Java- und ttyd-Version auf staging und prod | nach aussen nicht sichtbar | dasselbe Modul, feste ttyd-Version mit Prüfsumme, festes AMI |
+| gleiche Java- und ttyd-Version auf staging und prod | nach aussen nicht sichtbar | dasselbe Modul, feste ttyd-Version mit Prüfsumme, festes AMI. Corretto 25 kommt aber ohne feste Patch-Version aus dem Paket-Repository (siehe Kapitel 10). Prüfen per SSM: `rpm -q java-25-amazon-corretto-headless` |
 | Löschschutz auf prod | nur über die AWS-API sichtbar | `tofu plan` zeigt `disable_api_termination = true` |
 | State und Secrets nicht im Repository | betrifft das Repo, nicht die Umgebung | `.gitignore` (`*.tfstate`, `*.tfvars`), Review vor jedem Commit |
 
@@ -252,6 +261,8 @@ in `HumanPlayer.readLine()` prüft `keepsAtMostOneHundredCharacters` (100 Leerze
 | TC-17 | TZ-07 | Brett `X.. OO. XX.`, O ist dran | `PerfectPlayer.play(...)` | `5` (gewinnt sofort statt nur zu blocken) |
 | TC-18 | TZ-08 | – | `./gradlew check` | Build grün, Branch-Coverage ≥ 90 % |
 | TC-19 | TZ-06 | Eingabe `9`, dann `4` | `HumanPlayer.play(...)` | Meldung nennt „(0-8)“ (Regressionstest F-06) |
+| TC-20 | TZ-07 | Brett `XOX .O. X..`, O ist dran (O kann auf 7 sofort gewinnen, X droht auf 3) | `PerfectPlayer.play(...)` | `7` (sofort gewinnen statt zuerst blocken), Regressionstest F-07 |
+| TC-21 | TZ-07 | zwei `PerfectPlayer` | `play(...)` mit `@Timeout(1 s)` | Unentschieden in weniger als 1 s (Performance, war E2E-08) |
 
 TC-01 bis TC-05 sind Beispiele aus den 12 Konstellationen des Parameterized Tests
 (`boardConstellations`); die vollständige Liste steht in `TicTacToeMainTest.java`.
@@ -271,7 +282,7 @@ Test hat ein Timeout in einem eigenen Thread (5 s, E2E-10 30 s), damit ein häng
 | E2E-05 | TZ-09 | `3`, `0` (von O besetzt), `3` (eigenes), `4`, `5` | 2 × „invalid input“, X gewinnt | vor dem Fix: Absturz mit `IllegalStateException` (F-02); jetzt wie erwartet |
 | E2E-06 | TZ-09 | Steuerzeichen `ESC[2J`, `4; rm -rf /`, `%s%n`, dann `3, 4, 5` | abgelehnt und **nicht** wieder ausgegeben, X gewinnt | wie erwartet |
 | E2E-07 | TZ-09 | `abc`, dann Ende der Eingabe (Ctrl+D) | Meldung „game aborted: no more input“, kein Stacktrace | vor dem Fix: Absturz mit `NoSuchElementException` (F-03); jetzt wie erwartet |
-| E2E-08 | TZ-09 | – (PerfectPlayer gegen PerfectPlayer) | ganzes Spiel in < 1 s (DoS durch langsamen Minimax) | wie erwartet (ca. 0.04 s) |
+| E2E-08 | – | verschoben: ruft `play()` direkt auf und nicht `main()`, ist also kein E2E-Test. Jetzt TC-21 in `PerfectPlayerTest` | – | – |
 | E2E-09 | TZ-09 | 7 ungültige Eingaben (wie endlose Eingabe `yes abc \| java -jar …`) | nach 5 × „invalid input“: „game aborted: too many invalid inputs“ | vor dem Fix: Endlosschleife (F-04); jetzt wie erwartet |
 | E2E-10 | TZ-09 | eine Zeile mit 50 Mio. Zeichen ohne Umbruch, dann `3, 4, 5`. Spiel als eigener Prozess mit `-Xmx32m` (wie auf dem Server) | kein `OutOfMemoryError`, X gewinnt | vor dem Fix: `OutOfMemoryError` (F-05, [roter Lauf](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49414276560)); jetzt wie erwartet |
 
@@ -285,6 +296,7 @@ Test hat ein Timeout in einem eigenen Thread (5 s, E2E-10 30 s), damit ein häng
 | F-04 | Endlose ungültige Eingabe hält das Spiel für immer beschäftigt (DoS) | Review mit `yes abc \| java -jar …`, abgesichert mit E2E-09 | **behoben test-first** (v1.0.3): `HumanPlayerTest.givesUpAfterFiveInvalidInputs` (rot), dann max. 5 Eingaben pro Zug |
 | F-05 | Eine extrem lange Zeile (z.B. 50 MB ohne Zeilenumbruch) führt zu `OutOfMemoryError`, die Web-Konsole stürzt ab | Review (Test mit 50-MB-Zeile) | **behoben test-first** (Hotfix v1.5.1): zuerst E2E-10 ([rot](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49414276560)), dann Fix `1c37f1d`: `HumanPlayer` liest die Zeile selbst und behält nur 100 Zeichen |
 | F-06 | Meldung bei ungültiger Eingabe nennt die Felder „1-9“ statt „0-8“ | Abnahme 1.4.0 ([abgelehnt](abnahme/1.4.0.md)), die Tests prüften nur „invalid input“ | **behoben test-first** (v1.5.0): `HumanPlayerTest.invalidInputMessageNamesTheFieldsOnTheBoard` ([rot](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49406846018)), dann Fix |
+| F-07 | `PerfectPlayer` lässt einen Sofortsieg aus und gewinnt erst später (jeder Sieg zählte 1, egal wann). Betroffen: 392 von 2358 Stellungen mit möglichem Sofortsieg | Review (alle Stellungen durchgerechnet) | **behoben test-first** (PR #56): zuerst `PerfectPlayerTest.winsAtOnceInsteadOfLater` ([rot](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49518630071)), dann Bewertung `10 - Tiefe` im Minimax |
 
 ## 8. Testplan und Zuständigkeiten
 
@@ -296,17 +308,17 @@ Test hat ein Timeout in einem eigenen Thread (5 s, E2E-10 30 s), damit ein häng
 
 ## 9. Testumfang
 
-**Gesamt: 61 Tests** (51 Unit + 10 E2E), am 15.12.2026 lokal mit `./gradlew clean check pitest` ausgeführt: **0 Fehler**.
+**Gesamt: 64 Tests** (55 Unit + 9 E2E), am 15.12.2026 lokal mit `./gradlew clean check pitest` ausgeführt: **0 Fehler**.
 Dazu kommen 5 Umgebungsprüfungen (`environmentTest`), die nur gegen eine deployte Umgebung laufen.
 
 | Testklasse | Anzahl | Inhalt |
 |---|---|---|
 | `TicTacToeMainTest` | 27 | 12 × `isWin`, 4 ganze Spiele, 3 × ungültiger Zug, 2 × falsches Muster, 2 × `opponent()`, 4 Einzeltests |
 | `ComputerPlayersTest` | 5 | 2 × volles Brett (Greedy + Perfect), 3 × Zug des GreedyPlayer |
-| `PerfectPlayerTest` | 6 | 3 × blocken und 2 × gewinnen (ein Parameterized Test), 1 × erstes von gleich guten Feldern |
+| `PerfectPlayerTest` | 10 | 3 × blocken und 2 × gewinnen (ein Parameterized Test), 3 × sofort gewinnen statt später, 1 × erstes von gleich guten Feldern, 1 × Performance (ganzes Spiel < 1 s) |
 | `HumanPlayerTest` | 11 | StdIn/StdOut mit Pioneer, ungültige Eingabe, besetztes Feld, Eingabeende, zu viele Fehleingaben, Meldung „(0-8)“ (F-06), zu lange Zeile, Grenze genau 100 Zeichen, letzte Zeile ohne Umbruch, kaputte Eingabe |
 | `PerfectPlayerPropertiesTest` | 2 | jqwik-Properties (100 bzw. 50 Durchläufe) |
-| `GameEndToEndTest` | 10 | E2E-01 bis E2E-10 (eigener Task `e2eTest`) |
+| `GameEndToEndTest` | 9 | E2E-01 bis E2E-10 ohne E2E-08 (eigener Task `e2eTest`) |
 
 Parameterized Tests zählen pro Datensatz als eigener Test.
 
@@ -316,7 +328,10 @@ Parameterized Tests zählen pro Datensatz als eigener Test.
 |---|---|---|
 | Nur Linux (CI) und macOS (lokal) getestet, Windows-Terminal nicht | keine Windows-Umgebung | CI zusätzlich auf `windows-latest` |
 | „Verliert nie“ prüft jqwik nur mit zufälligen Gegnern (100 Spiele), nicht alle möglichen Spiele | Stichprobe reicht als Beispiel für Property-based Testing | vollständige Suche über alle Spielverläufe |
-| E2E-01–09 laufen in derselben JVM wie die Tests (`main()` direkt aufgerufen) | einfacher und schnell; einen eigenen Prozess starten nur E2E-10 und der Release-Smoke-Test | E2E-Tests gegen das gebaute JAR |
+| E2E-01–07 und E2E-09 laufen in derselben JVM wie die Tests (`main()` direkt aufgerufen) | einfacher und schnell; einen eigenen Prozess starten nur E2E-10 und der Release-Smoke-Test | E2E-Tests gegen das gebaute JAR |
+| Leerlauf-DoS: Das Spiel wartet ohne Zeitlimit auf die nächste Eingabe, ttyd erlaubt 5 Partien (`-m 5`). Wer 5 Tabs öffnet und nichts tippt, sperrt das Spiel für alle | nicht getestet, nur im Review gefunden | Zeitlimit pro Zug oder Partie (z.B. ttyd-Option oder `timeout` im Dienst), Meldung „Server voll“ (Kapitel 15) |
+| Java-Patch-Version: `setup.sh` installiert Corretto 25 ohne feste Version. Werden staging und prod zu verschiedenen Zeiten neu gebaut, können sie eine andere Patch-Version haben | im Lab nicht geprüft | Version in `setup.sh` fest eintragen (z.B. `java-25-amazon-corretto-headless-25.0.x`); ersetzt beim nächsten `tofu apply` beide Instanzen |
+| `main()` fängt jede `IllegalStateException` ab, also auch einen Programmierfehler eines Computer-Players („cannot play to position 9“) | gewollt einfach: der Spieler sieht keinen Stacktrace | eigene Exception für „Eingabe zu Ende“ und nur diese abfangen |
 
 ## 11. Quality Gates
 
@@ -365,7 +380,7 @@ Kandidat für prod. staging mit `deploy` zurück auf den letzten Kandidaten.
 
 | Kriterium | TZ | A/M | V/V | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
 |---|---|---|---|---|---|
-| G3 war für genau diese Version grün (gleiche SHA-256) | TZ-10, 11 | A | Verifikation | Pipeline, Lauf von G3 | technisch: Job `gate` verlangt den Vermerk „G3 bestanden“ im Release. Gleiche Datei: prod lädt dasselbe Release-Asset und prüft dieselbe `.sha256` |
+| G3 war für genau diese Version grün (gleiche SHA-256) | TZ-10, 11 | A | Verifikation | Pipeline, Lauf von G3 | technisch: Job `gate` verlangt den Vermerk „G3 bestanden“ im Release-Text. Diesen schreibt nur der staging-Lauf, wer Schreibrechte hat, könnte ihn aber auch von Hand einfügen (in einem Team: Release-Text schützen). Gleiche Datei: technisch, prod lädt dasselbe Release-Asset und prüft dieselbe `.sha256` |
 | Version ist nicht als „abgelehnt“ markiert und enthält alle Hotfixes, die schon auf prod liefen (`git merge-base --is-ancestor`) | TZ-14 | A | Verifikation | Pipeline | technisch: Job `gate` (Titel des Releases) und Schritt *Hotfixes enthalten bzw. Rollback erlaubt* (vor dem Deployment) |
 | Abnahme-Testprotokoll: alle Abnahmefälle bestanden (mind. eine Partie mit Sieg, eine mit Unentschieden, ungültige Eingabe, beide Versionen sichtbar) | TZ-09, TZ-12 | M | Verifikation | Tester, Protokoll `docs/abnahme/X.Y.Z.md` | technisch: Job `gate` verlangt die Datei auf main mit `**Entscheid:** freigegeben` und verlinkt sie im Lauf. Den Inhalt prüft ein Mensch |
 | neue Funktionen entsprechen dem Wunsch (Abnahme durch PO) | TZ-12 | M | Validierung | Product Owner, im Abnahmeprotokoll | organisatorisch |
@@ -425,19 +440,28 @@ neuen Version (Szenario B in [environments.md](environments.md#b--abgelehnter-re
 Diese Fälle laufen bei **jeder** Abnahme auf staging, im Browser. Sie decken ab, was die automatischen Tests nicht
 sehen: die Seite im Browser, das Spielen über den WebSocket und ob Texte verständlich sind.
 
-| ID | Testziel | Fall | Erwartet | Warum bei jeder Abnahme |
-|---|---|---|---|---|
-| A-01 | TZ-11, TZ-12 | Seite laden | Hinweis „STAGING“ sichtbar | verhindert Verwechslung mit prod |
-| A-02 | TZ-10 | Fusszeile lesen | Backend- und Frontend-Version wie erwartet | `smoke.sh` prüft nur die Dateien, nicht die Anzeige im Browser (JavaScript) |
-| A-03 | TZ-09, TZ-12 | `abc`, dann `9` eingeben | Meldung nennt „(0-8)“, Spiel läuft weiter | Verständlichkeit prüft nur ein Mensch (F-06 war für die Tests unsichtbar) |
-| A-04 | TZ-09 | Partie `3, 4, 5` | „winner is: CROSS“ | ganzes Spiel über nginx, ttyd und WebSocket |
-| A-05 | TZ-09 | Partie `1, 3, 4, 6, 8` | „it's a draw!“ | zweites Spielende, Brett voll |
-| A-06 | TZ-12 | neue Funktion laut `CHANGELOG.md` | entspricht dem Wunsch | Validierung, der einzige Fall, der pro Release anders ist |
+Jede Abnahme hat **zwei Teile**:
+- **Playwright** (Browser-Automatisierung) führt die Fälle mit klarem Soll aus und macht die Screenshots. Das ist
+  Verifikation: schnell, jedes Mal gleich.
+- **Duarte von Hand** spielt selbst im Browser und beurteilt, was kein Werkzeug beurteilen kann: Ist der Text
+  verständlich? Ist die neue Funktion das, was gewünscht war? Sieht die Seite richtig aus? Das ist Validierung.
+
+Im Protokoll steht pro Fall, wer ihn geprüft hat. Freigegeben wird erst, wenn beide Teile bestanden sind.
+
+| ID | Testziel | Fall | Erwartet | Wer | Warum bei jeder Abnahme |
+|---|---|---|---|---|---|
+| A-01 | TZ-11, TZ-12 | Seite laden | Hinweis „STAGING“ sichtbar | Playwright | verhindert Verwechslung mit prod |
+| A-02 | TZ-10 | Fusszeile lesen | Backend- und Frontend-Version wie erwartet | Playwright | `smoke.sh` prüft nur die Dateien, nicht die Anzeige im Browser (JavaScript) |
+| A-03 | TZ-09, TZ-12 | `abc`, dann `9` eingeben | Meldung nennt „(0-8)“, ist verständlich, Spiel läuft weiter | Playwright (Meldung) + **von Hand** (verständlich?) | Verständlichkeit prüft nur ein Mensch (F-06 war für die Tests unsichtbar) |
+| A-04 | TZ-09 | Partie `3, 4, 5` | „winner is: CROSS“ | Playwright | ganzes Spiel über nginx, ttyd und WebSocket |
+| A-05 | TZ-09 | Partie `1, 3, 4, 6, 8` | „it's a draw!“ | Playwright | zweites Spielende, Brett voll |
+| A-06 | TZ-12 | neue Funktion laut `CHANGELOG.md` | entspricht dem Wunsch | **von Hand** | Validierung, der einzige Fall, der pro Release anders ist |
+| A-07 | TZ-12 | eine eigene Partie frei spielen, Seite anschauen | Darstellung ok, Bedienung ohne Anleitung klar | **von Hand** | was ein Mensch sieht, prüft kein Skript |
 
 Nicht in der Suite: was CI und Pipeline schon automatisch prüfen (Spiel-Logik, Versionen per HTTP, Ports) und der
-Lasttest (Kapitel 15). Die Protokolle 1.3.0–1.7.0 entstanden vor dieser Festlegung und nummerieren die Fälle noch
-anders. Sie decken die Suite nicht überall ganz ab: bei 1.5.1 fehlen A-01 und A-05, bei 1.7.0 A-01 und A-04.
-Ab dem nächsten Release gilt die Suite vollständig.
+Lasttest (Kapitel 15). Die Protokolle 1.3.0–1.7.0 entstanden vor dieser Festlegung: Sie wurden nur mit Playwright
+durchgeführt und nummerieren die Fälle noch anders (bei 1.5.1 fehlen A-01 und A-05, bei 1.7.0 A-01 und A-04).
+Ab dem nächsten Release gilt die Suite vollständig, mit beiden Teilen.
 
 **Meine Realität als Einzelperson:** Ich bin alle Rollen. Umsetzbar: alle automatischen Kriterien, Testprotokoll,
 Environment `prod` mit Freigabe-Knopf. Nicht umsetzbar: echte Vier-Augen-Freigabe, Beta-Test, unabhängige
@@ -448,9 +472,11 @@ der Klasse kurz auf staging spielen.
 
 ### Reflexion zur Abnahme
 
-- **Dauer:** ca. 10–15 Minuten pro Release (Seite laden, zwei Partien, ungültige Eingaben, Screenshots, Protokoll).
-  Automatisieren könnte man A-01, A-02, A-04 und A-05 mit einem Browser-Test (z.B. Playwright). Manuell bleiben
-  sollte A-03 und A-06: Ob ein Text verständlich ist oder eine Funktion dem Wunsch entspricht, ist ein Urteil.
+- **Dauer:** Playwright ca. 2 Minuten, der Teil von Hand ca. 10 Minuten (eigene Partie, Texte lesen, neue Funktion
+  anschauen, Protokoll). Automatisiert sind A-01, A-02, A-04, A-05 und der feste Teil von A-03. Von Hand bleiben
+  A-03 (verständlich?), A-06 und A-07: Ob ein Text verständlich ist oder eine Funktion dem Wunsch entspricht, ist ein
+  Urteil. Die ersten Abnahmen (1.3.0–1.7.0) liefen nur mit Playwright, damit war genau diese Validierung nicht
+  abgedeckt.
 - **Wer nimmt ab?** Besser jemand anderes als die Person, die den Release gebaut hat. Wer den Code geschrieben hat,
   prüft, was er sich gedacht hat, und übersieht eigene Denkfehler (wie „1-9“ in F-06). Als Einzelperson fehlt dieser
   fremde Blick, dazu siehe oben.
