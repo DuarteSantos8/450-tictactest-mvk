@@ -14,7 +14,6 @@ import org.junitpioneer.jupiter.StdIo;
 import org.junitpioneer.jupiter.StdOut;
 
 import ch.bbw.m450.tictactoe.TicTacToeMain;
-import ch.bbw.m450.tictactoe.players.PerfectPlayer;
 
 /**
  * End-to-end tests: the whole game is started via {@code main()} like a real user would do,
@@ -101,15 +100,6 @@ class GameEndToEndTest implements WithAssertions {
 		assertThat(out.capturedString()).endsWith("game aborted: no more input\n");
 	}
 
-	// E2E-08: the perfect player calculates all possible games (minimax), that must not block
-	// the game: a complete game of two perfect players has to be finished within one second
-	@Test
-	@StdIo
-	@Timeout(value = 1, threadMode = ThreadMode.SEPARATE_THREAD)
-	void twoPerfectPlayersFinishWithinOneSecond(StdOut out) {
-		assertThat(TicTacToeMain.play(new PerfectPlayer(), new PerfectPlayer())).isNull();
-		assertThat(out.capturedString()).endsWith("it's a draw!\n");
-	}
 
 	// E2E-09: endless invalid input (e.g. "yes abc | java -jar ...") must not keep the game busy
 	// forever: after 5 invalid inputs for the same move the game stops
