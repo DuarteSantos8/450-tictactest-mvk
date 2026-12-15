@@ -36,7 +36,7 @@ Seit Auftrag 324-2 gibt es zwei Umgebungen, staging und prod (siehe [environment
 | Port | Wer | Warum |
 |---|---|---|
 | 80 | alle | Frontend, Terminal und Versionsabfrage über nginx. ttyd selbst hört nur auf `127.0.0.1:7681`. |
-| 22 | `var.ssh_cidrs` (prod: niemand) | nur zur Fehlersuche auf staging. Das Deployment braucht SSH nicht (SSM). Besser auf die eigene IP einschränken. |
+| 22 | niemand (`var.ssh_cidrs` ist leer) | zu auf staging und prod. Deployment und Fehlersuche laufen über SSM. Für eine Ausnahme die eigene IP eintragen (`["1.2.3.4/32"]`). |
 
 Raus ist alles erlaubt (Pakete, Download vom GitHub-Release, Verbindung zu SSM).
 

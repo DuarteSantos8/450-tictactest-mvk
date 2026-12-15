@@ -61,6 +61,11 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
   - **TZ-U03:** Auf prod gibt es keinen staging-Hinweis (nur prod).
   - **TZ-U04:** Port 22 (SSH) ist von aussen nicht erreichbar (staging und prod, Zugriff nur über SSM).
   - **TZ-U05:** Keine internen Informationen: keine Server-Version im Header und auf der Fehlerseite.
+
+  **Nachweis, dass eine verletzte Anforderung erkannt wird:** Auf staging war Port 22 für alle offen. Nachdem TZ-U04
+  auf alle Umgebungen erweitert war, wurde der [Lauf gegen staging](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49503963757)
+  rot, genau mit TZ-U04 („5 tests completed, 1 failed“). Nach dem Schliessen von Port 22 (`ssh_cidrs = []`) war
+  derselbe Lauf [grün](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49504687498).
 - **TZ-12:** Neue Funktionen sind im Browser so bedienbar, wie sie gewünscht waren (Abnahme, Validierung).
 - **TZ-13:** prod verträgt die geforderte Anzahl gleichzeitiger Partien (Kapitel 15).
 
