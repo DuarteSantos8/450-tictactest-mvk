@@ -18,9 +18,9 @@ die Quality Gates, Freigabe und Rollback. Umgebungen und Promotion-Ablauf stehen
 | 0.8 | 25.10.2026 | E2E-Testfälle, gefundene Fehler F-01 bis F-05, offene Risiken |
 | 0.9 | 02.12.2026 | Tests pro Umgebung (6.1), TZ-10 bis TZ-13, Quality Gates G1–G4, Fehlerklassifikation, Freigabe nach prod, Rollback, Kapazität (Auftrag 450-1) |
 | 1.0 | 14.12.2026 | Umgebungsprüfungen TZ-U01–U05, Spalte *Umsetzung in der Pipeline* in G1–G4, Abnahmeprotokolle unter `docs/abnahme/` (Auftrag 324-3) |
-| 1.3 | 15.12.2026 | Testduplikate entfernt, Grenztest 100 Zeichen (Mutation Score 100 %) |
-| 1.2 | 15.12.2026 | Abnahme-Testsuite, von aussen nicht prüfbare Anforderungen, Reflexion, TZ-U04 für alle Umgebungen (Auftrag 450-2) |
 | 1.1 | 15.12.2026 | Zahlen aus `./gradlew clean check pitest` nachgeführt, F-05 behoben (E2E-10), F-06 aus dem abgelehnten Release 1.4.0, Freigabe- und Rollback-Regeln an die Pipeline angepasst |
+| 1.2 | 15.12.2026 | Abnahme-Testsuite, von aussen nicht prüfbare Anforderungen, Reflexion, TZ-U04 für alle Umgebungen (Auftrag 450-2) |
+| 1.3 | 15.12.2026 | Testduplikate entfernt, Grenztest 100 Zeichen (Mutation Score 100 %) |
 
 ## 1. Einleitung
 
