@@ -3,7 +3,7 @@
 Alle wichtigen Änderungen an TicTacTest. Die Versionsnummern folgen `MAJOR.MINOR.PATCH`
 (siehe [RELEASE.md](RELEASE.md)). Der neuste Release steht immer zuoberst.
 
-## Unreleased
+## 1.7.1 - 2026-12-15
 
 ### Fixed
 - `PerfectPlayer` gewinnt sofort, wenn er kann, statt erst ein paar Züge später (F-07). Im Spiel selbst spielt
