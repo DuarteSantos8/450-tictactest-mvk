@@ -1,5 +1,7 @@
 package ch.bbw.m450.tictactoe.e2e;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
@@ -118,6 +120,25 @@ class GameEndToEndTest implements WithAssertions {
 	void twoPerfectPlayersFinishWithinOneSecond(StdOut out) {
 		assertThat(TicTacToeMain.play(new PerfectPlayer(), new PerfectPlayer())).isNull();
 		assertThat(out.capturedString()).endsWith("it's a draw!\n");
+	}
+
+	// E2E-10 (regression test F-05, hotfix 1.5.1): like on the server (-Xmx64m) one very long line must not
+	// crash the game with an OutOfMemoryError. Runs the game in its own JVM with little memory.
+	@Test
+	@Timeout(30)
+	void veryLongLineDoesNotCrashTheGame() throws Exception {
+		var java = ProcessHandle.current().info().command().orElseThrow();
+		var game = new ProcessBuilder(java, "-Xmx32m", "-cp", System.getProperty("java.class.path"),
+				TicTacToeMain.class.getName()).redirectErrorStream(true).start();
+		try (var keyboard = game.getOutputStream()) {
+			keyboard.write("1".repeat(50_000_000).getBytes(StandardCharsets.US_ASCII));
+			keyboard.write("\n3\n4\n5\n".getBytes(StandardCharsets.US_ASCII));
+		} catch (IOException e) {
+			// the game has already ended (e.g. crashed), its output below shows why
+		}
+		var output = new String(game.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+
+		assertThat(output).doesNotContain("OutOfMemoryError").endsWith(X_WINS);
 	}
 
 	private static List<String> invalidInputMessages(StdOut out) {
