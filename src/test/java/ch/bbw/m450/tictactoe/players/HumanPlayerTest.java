@@ -3,6 +3,12 @@ package ch.bbw.m450.tictactoe.players;
 import static ch.bbw.m450.tictactoe.Boards.emptyBoard;
 import static ch.bbw.m450.tictactoe.Boards.toBoard;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+
 import org.assertj.core.api.WithAssertions;
 import org.junit.jupiter.api.Test;
 import org.junitpioneer.jupiter.StdIo;
@@ -85,5 +91,37 @@ class HumanPlayerTest implements WithAssertions {
 		var player = new HumanPlayer();
 
 		assertThat(player.play(toBoard("X.. ... ..."), Stone.CIRCLE)).isEqualTo(1);
+	}
+
+	// F-05: a line longer than 100 characters is cut, so it is simply an invalid input
+	@Test
+	@StdIo
+	void tooLongLineIsAnInvalidInput(StdOut out) {
+		System.setIn(new ByteArrayInputStream(("1".repeat(150) + "\n4\n").getBytes(StandardCharsets.UTF_8)));
+
+		assertThat(new HumanPlayer().play(emptyBoard(), Stone.CROSS)).isEqualTo(4);
+		assertThat(out.capturedLines()).filteredOn(line -> line.startsWith("invalid input")).hasSize(1);
+	}
+
+	@Test
+	@StdIo
+	void lastLineWithoutLineBreakCounts(StdOut out) {
+		System.setIn(new ByteArrayInputStream("4".getBytes(StandardCharsets.UTF_8)));
+
+		assertThat(new HumanPlayer().play(emptyBoard(), Stone.CROSS)).isEqualTo(4);
+	}
+
+	@Test
+	@StdIo
+	void brokenInputIsReported(StdOut out) { // out: Pioneer restores System.in after the test
+		System.setIn(new InputStream() {
+			@Override
+			public int read() throws IOException {
+				throw new IOException("broken");
+			}
+		});
+
+		assertThatThrownBy(() -> new HumanPlayer().play(emptyBoard(), Stone.CROSS))
+				.isInstanceOf(UncheckedIOException.class);
 	}
 }
