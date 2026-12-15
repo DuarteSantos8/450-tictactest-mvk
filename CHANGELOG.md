@@ -3,6 +3,14 @@
 Alle wichtigen Änderungen an TicTacTest. Die Versionsnummern folgen `MAJOR.MINOR.PATCH`
 (siehe [RELEASE.md](RELEASE.md)). Der neuste Release steht immer zuoberst.
 
+## 1.7.0 - 2026-12-15
+
+### Added
+- Frontend: Link zum Quellcode in der Fusszeile.
+
+### Fixed
+- Enthält den Hotfix 1.5.1 (sehr lange Eingabezeile, F-05).
+
 ## 1.6.0 - 2026-12-14
 
 ### Changed
