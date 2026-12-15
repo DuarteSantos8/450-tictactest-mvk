@@ -1,7 +1,7 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 1.3
+**Dokument-Version:** 1.4
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
@@ -18,9 +18,10 @@ die Quality Gates, Freigabe und Rollback. Umgebungen und Promotion-Ablauf stehen
 | 0.8 | 25.10.2026 | E2E-Testfälle, gefundene Fehler F-01 bis F-05, offene Risiken |
 | 0.9 | 02.12.2026 | Tests pro Umgebung (6.1), TZ-10 bis TZ-13, Quality Gates G1–G4, Fehlerklassifikation, Freigabe nach prod, Rollback, Kapazität (Auftrag 450-1) |
 | 1.0 | 14.12.2026 | Umgebungsprüfungen TZ-U01–U05, Spalte *Umsetzung in der Pipeline* in G1–G4, Abnahmeprotokolle unter `docs/abnahme/` (Auftrag 324-3) |
-| 1.3 | 15.12.2026 | Testduplikate entfernt, Grenztest 100 Zeichen (Mutation Score 100 %) |
-| 1.2 | 15.12.2026 | Abnahme-Testsuite, von aussen nicht prüfbare Anforderungen, Reflexion, TZ-U04 für alle Umgebungen (Auftrag 450-2) |
 | 1.1 | 15.12.2026 | Zahlen aus `./gradlew clean check pitest` nachgeführt, F-05 behoben (E2E-10), F-06 aus dem abgelehnten Release 1.4.0, Freigabe- und Rollback-Regeln an die Pipeline angepasst |
+| 1.2 | 15.12.2026 | Abnahme-Testsuite, von aussen nicht prüfbare Anforderungen, Reflexion, TZ-U04 für alle Umgebungen (Auftrag 450-2) |
+| 1.3 | 15.12.2026 | Testduplikate entfernt, Grenztest 100 Zeichen (Mutation Score 100 %) |
+| 1.4 | 15.12.2026 | Gradle 9.9.4, JaCoCo 0.8.16, PITest 1.31.0 (neuste stabile Versionen), Zahlen erneut geprüft |
 
 ## 1. Einleitung
 
@@ -178,9 +179,9 @@ in `HumanPlayer.readLine()` prüft `keepsAtMostOneHundredCharacters` (100 Leerze
 ## 6. Testumgebung und Testinfrastruktur
 
 - **Sprache / Runtime:** Java 25 (Azul Zulu, bereitgestellt über den DevContainer).
-- **Build-Tool:** Gradle 9.8.2 (über den `./gradlew`-Wrapper).
-- **Testframeworks:** JUnit 6.1.3 (`junit-bom`), AssertJ 3.27.7,
-  JUnit Pioneer 2.3.0, jqwik 1.10.2, JaCoCo 0.8.15, PITest 1.30.1.
+- **Build-Tool:** Gradle 9.9.4 (über den `./gradlew`-Wrapper, mit Prüfsumme der Distribution).
+- **Testframeworks (neuste stabile Versionen, geprüft am 15.12.2026 auf Maven Central und gradle.org):** JUnit 6.1.3 (`junit-bom`), AssertJ 3.27.7,
+  JUnit Pioneer 2.3.0, jqwik 1.10.2, JaCoCo 0.8.16, PITest 1.31.0. Vorabversionen (z.B. JUnit 6.2.0-M1, AssertJ 4.0.0-M1) bewusst nicht.
 - **Lokale Ausführung:**
   - `./gradlew test` → Test-Report unter `build/reports/tests/test/index.html`,
     Coverage-Report unter `build/reports/jacoco/test/html/index.html`
