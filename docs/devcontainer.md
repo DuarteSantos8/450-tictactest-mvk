@@ -28,7 +28,8 @@ Ablauf (`.github/workflows/devcontainer-release.yml`):
    (kein Push) → der Dockerfile wird geprüft.
 2. **Push auf `main`**, der `.devcontainer/Dockerfile` ändert: Image wird gebaut und als
    `…/tictactest-devcontainer:v1.0.<Lauf-Nummer>` in die GHCR **gepusht** (bewusst ohne
-   `:latest`, damit kein noch nicht freigegebenes Image als „neuste Version“ gilt).
+   `:latest`, damit kein noch nicht freigegebenes Image als „neuste Version“ gilt). Ein alter Tag `:latest` aus
+   der ersten Version des Workflows liegt noch in der GHCR, wird aber nirgends verwendet.
    Die Version zählt so automatisch hoch.
 3. **Auto-PR:** Nach dem erfolgreichen Push erstellt der Workflow automatisch einen Pull
    Request, der die neue Version in `.devcontainer/devcontainer.json` **und in allen

@@ -28,9 +28,12 @@ Die Konfiguration liegt in [`infra/`](../infra).
 
 | Datei | Inhalt |
 |---|---|
-| `infra/main.tf` | Provider `aws`, AMI-Suche (Amazon Linux 2023), Key-Pair, Security Group (Port 22), EC2-Instanz |
-| `infra/variables.tf` | `region`, `instance_type` (`t2.micro`), `public_key_path`, `ssh_cidr` |
-| `infra/outputs.tf` | `public_ip`, `public_dns`, `ssh_command` |
+| `infra/modules/tictactest/` | alle Ressourcen, nur einmal beschrieben: Key-Pair, Security Group, EC2-Instanz, Elastic IP, `setup.sh`, Variablen, Outputs |
+| `infra/envs/staging/`, `infra/envs/prod/` | pro Umgebung: Provider `aws` mit Tags, Aufruf des Moduls, eigener State |
+| `infra/update-github-env.sh` | übernimmt die Outputs ins GitHub Environment |
+
+Bis Auftrag 324-2 lag alles direkt in `infra/` (nur eine Umgebung, mit Port 22). Den Umbau beschreibt
+[environments.md](environments.md#5-umsetzung-staging-und-prod-auftrag-324-2).
 
 Der **Provider** sorgt dafür, dass OpenTofu überhaupt mit AWS reden kann.
 Die **Ressourcen** beschreiben, was am Ende in AWS existieren soll. OpenTofu vergleicht das mit dem State und legt nur an, was fehlt.

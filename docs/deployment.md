@@ -143,25 +143,26 @@ Ergebnis: Backend und Frontend melden `1.1.1`, `tofu plan` zeigt `No changes. Yo
 | Einrichtung ändern (neue `Environment=`-Zeile in der Unit) | `tofu plan`: `aws_instance.tictactest must be replaced` (`user_data # forces replacement`), Elastic IP `updated in-place`. Die IP bleibt, aber die neue Instanz ist leer: die App muss neu deployt werden. |
 | `tofu destroy` + `tofu apply` | Neue Instanz-ID **und neue IP** (`100.30.10.114` → `34.199.145.79`), weil auch die Elastic IP neu ist. Terminal leer, Versionsabfrage 404, Frontend 403. Nötig: Release neu deployen (Schritt 2). Danach läuft 1.1.0 und `tofu plan` zeigt keine Änderung. |
 
-## Automatisches Deployment (Auftrag 3)
+## Automatisches Deployment
 
 ```
 git tag vX.Y.Z ──► release.yml
                      ├─ Job release: Tests, JAR + Frontend-Archiv bauen, GitHub-Release erstellen
-                     └─ Job deploy (needs: release)
-                          ├─ scripts/changes.sh: Vergleich mit dem vorherigen Release-Tag
-                          ├─ AWS-Zugang prüfen (abgelaufene Credentials?)
-                          ├─ backend geändert?  → scripts/deploy.sh backend X.Y.Z   → SSM → tictactest-deploy → Prüfung
-                          └─ frontend geändert? → scripts/deploy.sh frontend X.Y.Z  → SSM → tictactest-deploy → Prüfung
+                     └─ Job staging (needs: release) ──► deploy-env.yml mit environment: staging
+                          ├─ gate:   Release hat alle Assets?
+                          └─ deploy: laufende Version lesen → scripts/changes.sh (je Backend/Frontend)
+                                     → AWS-Zugang prüfen → scripts/deploy.sh backend|frontend X.Y.Z (SSM)
+                                     → scripts/smoke.sh → ./gradlew environmentTest
 
-Actions → deploy → "Run workflow" (Version eingeben) ──► deploy.yml: Backend + Frontend dieser Version
+Actions → deploy → Version + Umgebung ──► deploy.yml ──► deploy-env.yml (prod: Gates + Freigabe)
 ```
 
-- **Nur bei einem Release:** Der Deploy-Job hängt im `release.yml`, und der startet nur bei einem Tag `v*`.
+- **Nur bei einem Release:** Nur `release.yml` (Tag `v*`) und `deploy.yml` (von Hand) rufen `deploy-env.yml` auf.
   Ein Push auf `main` startet nur `build.yml`, dort gibt es keinen Deploy-Schritt.
 - **Release-Artefakte, nicht neu gebaut:** Die Instanz lädt JAR bzw. Archiv vom GitHub-Release und prüft die Prüfsumme.
 - **Keine neue Infrastruktur:** Die Pipeline kennt nur `aws ssm send-command`. `tofu apply` läuft weiterhin nur lokal.
-- **Nie zwei gleichzeitig:** Beide Workflows nutzen `concurrency: group: deploy`. Ein zweites Deployment wartet.
+- **Nie zwei gleichzeitig in dieselbe Umgebung:** `concurrency: deploy-<umgebung>`. Ein zweites Deployment nach
+  staging wartet, staging und prod dürfen parallel laufen.
 - Warum ein Job im `release.yml` und kein eigener Workflow mit `on: release`? Ein Release, der mit dem `GITHUB_TOKEN`
   erstellt wird, löst keine weiteren Workflows aus. Mit `needs: release` läuft das Deployment auch erst, wenn der
   Release wirklich existiert.
@@ -230,14 +231,11 @@ Die Rolle kann man auf ein Repo und einen Branch/Tag oder ein Environment einsch
 gespeichertes Secret** mehr, das ablaufen oder geleakt werden kann. Im Learner Lab geht das nicht, weil wir keine IAM-Rollen
 und keinen Identity Provider anlegen dürfen.
 
-### Änderungen zwischen Releases erkennen
+### Änderungen erkennen
 
-> Stand Auftrag 3. Seit Auftrag 324-3 vergleicht `scripts/changes.sh` mit der Version, die **in der Zielumgebung
-> läuft**, nicht mehr mit dem vorherigen Tag (siehe [Promotion](#promotion-nach-prod-und-hotfix-auftrag-324-3)).
-> Die Pfade unten gelten weiterhin.
-
-`scripts/changes.sh <tag>` vergleicht den Tag mit dem **vorherigen Release-Tag**
-(`git describe --tags --abbrev=0 --match 'v*' <tag>^`):
+`scripts/changes.sh backend|frontend <läuft> <neu>` vergleicht die neue Version mit der Version, die **in der
+Zielumgebung läuft** (gelesen aus `APP_URL/backend/version.txt` bzw. `APP_URL/version.txt`), getrennt für Backend
+und Frontend:
 
 | Pfad | zählt als |
 |---|---|
@@ -246,13 +244,14 @@ und keinen Identity Provider anlegen dürfen.
 | `frontend/` | Frontend |
 | `src/test/`, `docs/`, `*.md`, `.github/`, `scripts/`, `infra/` | weder noch (Tests, Doku, Betrieb). `infra/` wird mit `tofu apply` ausgerollt, nicht mit einem Release. |
 
-- **Warum mit dem vorherigen Tag und nicht mit dem letzten Commit?** Zwischen zwei Releases liegen oft viele Commits
-  (mehrere PRs). Der letzte Commit ist z.B. nur „Version erhöhen“. Laufen tut aber die Version vom letzten Release,
-  darum muss alles seit diesem Release betrachtet werden.
-- **Erster Release:** Es gibt keinen vorherigen Tag, also wird alles deployt.
-- **Warum nicht `paths:` im Workflow?** Der `paths`-Filter wirkt nur bei Push/PR auf Branches und vergleicht mit dem
-  vorherigen Push. Bei einem Tag-Push wird er ignoriert, und er kann nicht zwei Tags vergleichen.
-- Getestet mit den alten Tags: `v1.0.0` → beides (erster Release), `v1.0.1` → Backend, `v1.1.0` und `v1.1.1` → nur Frontend.
+- **Warum mit der laufenden Version?** staging und prod haben oft verschiedene Versionen (abgelehnter Release,
+  Hotfix). Bis Auftrag 3 wurde mit dem vorherigen Release-Tag verglichen. Das hätte z.B. nach dem abgelehnten 1.4.0
+  für prod nur „Frontend“ gemeldet, obwohl dort die Backend-Änderung aus 1.4.0 noch fehlte (Nachweis Fall 2 unten).
+- **Warum nicht mit dem letzten Commit?** Zwischen zwei Releases liegen viele Commits. Was zählt, ist der
+  Unterschied zur laufenden Version.
+- **Unbekannte Version** (z.B. neue Instanz ohne App): alles wird deployt.
+- **Warum nicht `paths:` im Workflow?** Der Filter wirkt nur bei Push/PR auf Branches. Bei einem Tag-Push wird er
+  ignoriert, und er kann nicht zwei Versionen vergleichen.
 
 ### Backend und Frontend deployen
 
@@ -261,8 +260,8 @@ und keinen Identity Provider anlegen dürfen.
 1. `aws ssm send-command` → auf der Instanz `tictactest-deploy …` (Download, Prüfsumme, ersetzen, Neustart)
 2. Beim Backend zusätzlich ein Smoke-Test auf der Instanz: Startet das JAR und fragt nach dem ersten Zug?
 3. Auf das Ergebnis warten. Status nicht `Success` → Workflow schlägt fehl.
-4. Von aussen per HTTP prüfen (`/backend/version.txt` bzw. `/version.txt`), dass **genau** die neue Version
-   ausgeliefert wird. Nach 60 Sekunden ohne Erfolg schlägt der Workflow fehl.
+4. Danach prüft `scripts/smoke.sh` von aussen per HTTP, dass **genau** die erwarteten Versionen ausgeliefert
+   werden (max. 60 Sekunden warten) und Frontend und Web-Konsole erreichbar sind.
 
 **Frontend:** Der Ordner `/var/www/tictactest` wird komplett durch den Inhalt des Archivs ersetzt, gelöschte Dateien
 verschwinden. `config.js` liegt in `/opt/tictactest` und wird darum nicht angefasst. Würde ein Frontend-Deployment die
@@ -332,15 +331,15 @@ Backend-Änderung (z.B. src/main/…/TicTacToeMain.java)
   Branch → PR (build.yml: Tests, Coverage-Gate) → Merge auf main (nichts wird deployt)
   → Version + CHANGELOG erhöhen → Tag vX.Y.Z
   → release.yml: Tests, JAR bauen, Smoke-Test, GitHub-Release mit JAR
-  → deploy: changes.sh = backend → SSM → Instanz lädt JAR vom Release → ttyd neu starten
-  → Smoke-Test + /backend/version.txt == X.Y.Z → grün
+  → staging: changes.sh = backend → SSM → Instanz lädt JAR vom Release → ttyd neu starten
+  → smoke.sh + environmentTest → grün → Abnahme → deploy nach prod (Freigabe)
 
 Frontend-Änderung (z.B. frontend/style.css)
   Branch → PR → Merge auf main (nichts wird deployt)
   → Version + CHANGELOG → Tag vX.Y.Z
   → release.yml: Frontend-Archiv (ohne config.js, mit version.txt) im GitHub-Release
-  → deploy: changes.sh = frontend → SSM → Instanz ersetzt /var/www/tictactest (config.js bleibt)
-  → /version.txt == X.Y.Z → grün
+  → staging: changes.sh = frontend → SSM → Instanz ersetzt /var/www/tictactest (config.js bleibt)
+  → smoke.sh + environmentTest → grün → Abnahme → deploy nach prod (Freigabe)
 ```
 
 | Automatisch | Noch manuell |
@@ -350,41 +349,11 @@ Frontend-Änderung (z.B. frontend/style.css)
 | | Learner-Lab-Credentials in die Secrets kopieren (jede Session) |
 | | `INSTANCE_ID`/`APP_URL` anpassen nach `tofu destroy` |
 
-### Mehrere Umgebungen (dev, staging, prod)
+### Mehrere Umgebungen und Promotion
 
-Die OpenTofu-Konfiguration bräuchte eine Variable `environment`, die in Namen und Tags vorkommt
-(`tictactest-${var.environment}`), sonst kollidieren z.B. Key-Pair und Security Group. Jede Umgebung bekommt einen
-**eigenen State** (z.B. `tofu workspace` oder ein eigener State-Pfad pro Umgebung) und eine eigene `.tfvars`-Datei.
-
-| Gleich in allen Umgebungen | Unterschiedlich |
-|---|---|
-| Code (`*.tf`, `setup.sh`), Betriebssystem, Java- und ttyd-Version | Instanztyp (dev klein, prod grösser), Anzahl Spiele (`-m`) |
-| Ablauf des Deployments | IP/URL, Instanz-ID → eigene GitHub Variables pro Environment |
-| die Release-Artefakte | SSH offen (dev) oder zu (prod), evtl. AWS-Konto |
-
-### Promotion-Strategie
-
-```
-Tag vX.Y.Z ──► dev (automatisch) ──► staging (automatisch, wenn dev grün) ──► prod (Knopf + Freigabe)
-                 Smoke-Test            E2E-Test im Browser                     Required Reviewer
-```
-
-- **Dasselbe Artefakt** wird weitergereicht, es wird **nicht** pro Umgebung neu gebaut. Nur so ist das, was in prod
-  läuft, genau das, was in dev und staging getestet wurde (gleiche Prüfsumme). Ein neuer Build könnte andere
-  Abhängigkeiten oder einen anderen Commit enthalten. Bei uns passt das schon: Deployt wird immer das Release-Asset.
-- **Auslöser:** Push auf `main` → nur Tests (oder höchstens dev). Tag → Release und dev. Erfolgreicher Test in dev →
-  staging. prod nur per manuellem Knopf (`workflow_dispatch` bzw. Freigabe).
-- **Prüfung vor der nächsten Umgebung:** Smoke-Test (startet das JAR, läuft die richtige Version?) für dev. Für
-  staging ein End-to-End-Test über die echte URL: Seite laden, im Terminal eine Partie spielen (z.B. mit Playwright),
-  beide Versionen kontrollieren.
-- **Wer darf nach prod?** GitHub Environments `dev`, `staging`, `prod` mit eigenen Secrets/Variables. `prod` mit
-  *Required Reviewers* (z.B. Lehrperson/Teamleitung) und nur von Tags aus. Der Job wartet, bis jemand freigibt.
-- **Änderungserkennung bei mehreren Umgebungen:** Der Vergleich „Tag gegen vorherigen Tag“ reicht dann nicht mehr. Wenn
-  prod noch auf 1.1.0 ist und staging schon auf 1.3.0, darf man für prod nicht mit 1.2.0 vergleichen, sonst fehlt
-  eine Änderung aus 1.2.0. Man muss mit der Version vergleichen, die **in dieser Umgebung läuft** (z.B. aus
-  `/backend/version.txt` und `/version.txt` gelesen). Oder einfacher und sicherer: bei einer Promotion immer Backend
-  **und** Frontend deployen (wie unser `deploy.yml`). Unveränderte Teile neu zu deployen schadet nicht, weil es
-  dasselbe Artefakt ist.
+Hier standen ursprünglich (Auftrag 3) erste Überlegungen zu dev/staging/prod in AWS, Workspaces und `.tfvars`.
+Sie sind ersetzt durch das Umgebungskonzept in [environments.md](environments.md) (dev nur lokal, Modul + Ordner pro
+Umgebung) und die Umsetzung im nächsten Kapitel.
 
 ## Promotion nach prod und Hotfix (Auftrag 324-3)
 

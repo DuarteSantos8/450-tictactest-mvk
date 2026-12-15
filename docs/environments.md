@@ -357,6 +357,10 @@ infra/update-github-env.sh prod
   nach staging ging, mit Link auf `APP_URL`.
 - Der Workflow `environments` (*Run workflow*, Umgebung wählen) gibt `APP_URL` und `INSTANCE_ID` der gewählten
   Umgebung aus. Er gibt nur Variablen aus, keine Secrets.
+- **Bekannte Grenzen:** Im Environment `prod` ist *Allow administrators to bypass* eingeschaltet (Standard von
+  GitHub), ich als Admin könnte die Freigabe also umgehen. Und Tags `v*` sind nicht geschützt: Wer Schreibrechte hat,
+  kann einen Tag setzen, der dann nach prod deployt werden darf. Die Gates (G3-Vermerk, Abnahmeprotokoll) gelten
+  trotzdem. In einem Team würde man beides schliessen (Bypass aus, Tag-Ruleset für `v*`).
 - **Nach `tofu destroy` + `tofu apply`** ändern sich `INSTANCE_ID` und `APP_URL` (neue Elastic IP). Bei einem
   `apply`, das nur die Instanz ersetzt, ändert sich `INSTANCE_ID`. Damit man keinen Wert vergisst und nichts ins
   falsche Environment schreibt, setzt man sie nie von Hand, sondern immer mit `infra/update-github-env.sh <umgebung>`.
