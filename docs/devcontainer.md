@@ -8,7 +8,9 @@ Doku zur Aufgabe „DevContainer für TicTacTest" (Auftrag 1–3).
 - Es wird ein Benutzer `dev` mit **UID:GID 1000:1000** angelegt (nicht als root arbeiten).
 - `.devcontainer/devcontainer.json` verwendet das fertige Image aus der GHCR und
   installiert die VSCode-Extensions **Java Extension Pack** + **Gradle**.
-- Gradle und JUnit kommen über den `./gradlew`-Wrapper bzw. `build.gradle`.
+- Gradle ist im Image installiert (`gradle`), gleiche Version wie im Wrapper und mit Prüfsumme. Gebaut wird
+  trotzdem mit `./gradlew`, damit lokal, im Container und in der CI garantiert dieselbe Version läuft.
+- JUnit und die anderen Test-Libraries kommen über `build.gradle`.
 
 Lokal öffnen: in VSCode „Reopen in Container". Das Image ist öffentlich, ein
 `docker login` ist nicht nötig.
