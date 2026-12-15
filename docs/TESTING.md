@@ -461,7 +461,8 @@ Im Protokoll steht pro Fall, wer ihn geprüft hat. Freigegeben wird erst, wenn b
 Nicht in der Suite: was CI und Pipeline schon automatisch prüfen (Spiel-Logik, Versionen per HTTP, Ports) und der
 Lasttest (Kapitel 15). Die Protokolle 1.3.0–1.7.0 entstanden vor dieser Festlegung: Sie wurden nur mit Playwright
 durchgeführt und nummerieren die Fälle noch anders (bei 1.5.1 fehlen A-01 und A-05, bei 1.7.0 A-01 und A-04).
-Ab dem nächsten Release gilt die Suite vollständig, mit beiden Teilen.
+Für 1.7.0 (läuft auf prod) ist der Teil von Hand nachgeholt ([Protokoll](abnahme/1.7.0.md)). Ab dem nächsten Release
+gilt die Suite vollständig, mit beiden Teilen.
 
 **Meine Realität als Einzelperson:** Ich bin alle Rollen. Umsetzbar: alle automatischen Kriterien, Testprotokoll,
 Environment `prod` mit Freigabe-Knopf. Nicht umsetzbar: echte Vier-Augen-Freigabe, Beta-Test, unabhängige
