@@ -86,7 +86,9 @@ welche Version wo läuft, und Hotfixes brauchen einen eigenen Weg (Szenario C).
 
 **Was muss auf staging und prod gleich sein?** Das Artefakt (gleiche SHA-256), Amazon Linux 2023, Corretto 25,
 ttyd 1.7.7 mit Prüfsumme, nginx-Konfiguration, `setup.sh`, Ports und Security Group, Ablauf des Deployments.
-Das ist gesichert, weil beide aus **demselben** OpenTofu-Code entstehen.
+Das ist weitgehend gesichert, weil beide aus **demselben** OpenTofu-Code entstehen. Ausnahme: Corretto und nginx
+kommen ohne feste Patch-Version aus dem Paket-Repository. Werden die Instanzen zu verschiedenen Zeiten neu gebaut,
+kann die Patch-Version abweichen (offenes Risiko, [TESTING.md, Kapitel 10](TESTING.md#10-offene-risiken-und-nicht-getestet)).
 
 **Was darf sich unterscheiden?**
 
@@ -352,8 +354,9 @@ infra/update-github-env.sh staging   # legt das Environment an und setzt INSTANC
 infra/update-github-env.sh prod
 ```
 
-- `release.yml` (Job `deploy`) und `deploy.yml` laufen mit `environment: staging`. Ein Release landet wie bisher
-  automatisch auf staging, jetzt mit den Werten von staging. GitHub zeigt unter *Deployments*, welche Version wann
+- Der Job `staging` in `release.yml` ruft `deploy-env.yml` mit `environment: staging` auf. Ein Release landet wie
+  bisher automatisch auf staging, jetzt mit den Werten von staging. `deploy.yml` (von Hand) lässt die Umgebung
+  wählen, für prod mit Gates und Freigabe (Auftrag 324-3). GitHub zeigt unter *Deployments*, welche Version wann
   nach staging ging, mit Link auf `APP_URL`.
 - Der Workflow `environments` (*Run workflow*, Umgebung wählen) gibt `APP_URL` und `INSTANCE_ID` der gewählten
   Umgebung aus. Er gibt nur Variablen aus, keine Secrets.
