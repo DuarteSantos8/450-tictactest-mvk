@@ -174,8 +174,12 @@ jobs:
         if: steps.changes.outputs.frontend == 'true'
         run: scripts/deploy.sh frontend "$VERSION"
 
+      # die erwarteten Versionen stammen teils vom Server (version.txt), darum ueber Variablen statt direkt im Skript
       - name: Smoke-Tests
-        run: scripts/smoke.sh "$APP_URL" "${{ steps.changes.outputs.expected_backend }}" "${{ steps.changes.outputs.expected_frontend }}"
+        env:
+          EXPECTED_BACKEND: ${{ steps.changes.outputs.expected_backend }}
+          EXPECTED_FRONTEND: ${{ steps.changes.outputs.expected_frontend }}
+        run: scripts/smoke.sh "$APP_URL" "$EXPECTED_BACKEND" "$EXPECTED_FRONTEND"
 
       - uses: actions/setup-java@v6
         with:
