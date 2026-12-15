@@ -1,18 +1,15 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 1.0
+**Dokument-Version:** 1.1
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
 **Repository:** `DuarteSantos8/450-tictactest-mvk`
 
-Dieses Dokument beschreibt die Test-Suite: was getestet wird, mit welchen Werkzeugen, nach
-welcher Strategie und mit welchen Erfolgskriterien. Kapitel 1–10 beschreiben den umgesetzten
-IST-Zustand. Ab Version 0.9 legen Abschnitt 6.1 und Kapitel 11–15 fest, welche Tests in welcher
-Umgebung laufen und wann ein Release weiter darf (Quality Gates). Die Umgebungen dev, staging
-und prod und der Promotion-Ablauf (G1–G4) sind in [environments.md](environments.md) beschrieben
-und werden hier nicht wiederholt.
+Kapitel 1–10 beschreiben die Test-Suite (IST-Zustand), Abschnitt 6.1 und Kapitel 11–15 die Tests pro Umgebung,
+die Quality Gates, Freigabe und Rollback. Umgebungen und Promotion-Ablauf stehen in
+[environments.md](environments.md), die Pipeline in [deployment.md](deployment.md).
 
 **Änderungshistorie**
 
@@ -21,6 +18,7 @@ und werden hier nicht wiederholt.
 | 0.8 | 25.10.2026 | E2E-Testfälle, gefundene Fehler F-01 bis F-05, offene Risiken |
 | 0.9 | 02.12.2026 | Tests pro Umgebung (6.1), TZ-10 bis TZ-13, Quality Gates G1–G4, Fehlerklassifikation, Freigabe nach prod, Rollback, Kapazität (Auftrag 450-1) |
 | 1.0 | 14.12.2026 | Umgebungsprüfungen TZ-U01–U05, Spalte *Umsetzung in der Pipeline* in G1–G4, Abnahmeprotokolle unter `docs/abnahme/` (Auftrag 324-3) |
+| 1.1 | 15.12.2026 | Zahlen aus `./gradlew clean check pitest` nachgeführt, F-05 behoben (E2E-10), F-06 aus dem abgelehnten Release 1.4.0, Freigabe- und Rollback-Regeln an die Pipeline angepasst |
 
 ## 1. Einleitung
 
@@ -71,12 +69,12 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
 
 | Stufe | Was | Wo | Anzahl |
 |---|---|---|---|
-| Unit-Tests (Basis) | einzelne Methoden und Player, schnell | `./gradlew test` | 46 |
-| Integration | `play(...)` mit echten Playern (ganze Spiele in `TicTacToeMainTest`, jqwik) | `./gradlew test` | in den 46 enthalten |
-| End-to-End / System (Spitze) | ganzes Spiel über `main()` mit Tastatureingabe und Ausgabe, in derselben JVM | `./gradlew e2eTest` | 9 |
+| Unit-Tests (Basis) | einzelne Methoden und Player, schnell | `./gradlew test` | 51 |
+| Integration | `play(...)` mit echten Playern (ganze Spiele in `TicTacToeMainTest`, jqwik) | `./gradlew test` | in den 51 enthalten |
+| End-to-End / System (Spitze) | ganzes Spiel über `main()` mit Tastatureingabe und Ausgabe. E2E-01–09 in derselben JVM, E2E-10 als eigener Prozess mit `-Xmx32m` | `./gradlew e2eTest` | 10 |
 | Release-Smoke-Test | das fertige JAR wird mit `java -jar` als eigener Prozess gestartet | `release.yml` | 1 |
 
-Manuelle Systemtests (von Hand spielen) gibt es keine festgelegten, siehe Abschnitt 10. Dazu kommen:
+Von Hand gespielt wird bei der Abnahme auf staging (Kapitel 13, Protokolle in `docs/abnahme/`). Dazu kommen:
 
 - **StdIn/StdOut-Tests mit Pioneer:** `@StdIo` ersetzt die Tastatur-Eingabe und fängt die
   Konsolen-Ausgabe ab (`HumanPlayerTest`, `main` und `play` in `TicTacToeMainTest`).
@@ -144,8 +142,8 @@ void isWinDetectsALineOnlyForItsOwnColor(String pattern, Stone color, boolean ex
 | `TicTacToeMain.play(...)` | ja | `TicTacToeMainTest` | 4 ganze Spiele (Sieg X, Sieg O, Unentschieden), ungültige Züge, gleiche Spieler |
 | `TicTacToeMain.toString(...)` | ja | `TicTacToeMainTest` | Ausgabe ohne Farbcodes verglichen |
 | `TicTacToeMain.main(...)` | ja | `TicTacToeMainTest` | mit Pioneer: Eingabe `3, 4, 5` → Mensch gewinnt |
-| `HumanPlayer` | ja | `HumanPlayerTest` | mit Pioneer: Eingabe lesen, ungültige Eingabe / besetztes Feld → nochmals fragen |
-| ganzes Spiel über `main()` | ja | `GameEndToEndTest` | E2E: Sieg X, Sieg O, Unentschieden, ungültige/böswillige Eingaben, DoS (Abschnitt 7.1) |
+| `HumanPlayer` | ja | `HumanPlayerTest` | mit Pioneer: Eingabe lesen, ungültige Eingabe / besetztes Feld → nochmals fragen, zu lange Zeile, Eingabeende, kaputte Eingabe |
+| ganzes Spiel über `main()` | ja | `GameEndToEndTest` | E2E: Sieg X, Sieg O, Unentschieden, ungültige/böswillige Eingaben, DoS, lange Zeile mit wenig Speicher (Abschnitt 7.1) |
 | `GreedyPlayer` | ja | `ComputerPlayersTest` | nimmt das erste freie Feld; volles Brett → Exception |
 | `PerfectPlayer` | ja | `PerfectPlayerTest`, `PerfectPlayerPropertiesTest`, `ComputerPlayersTest`, `TicTacToeMainTest` | blockt, gewinnt wenn möglich, gewinnt gegen Greedy, verliert nie als X und als O (jqwik), volles Brett → Exception |
 | `Stone.opponent()` | ja | `TicTacToeMainTest` | beide Farben |
@@ -154,29 +152,28 @@ void isWinDetectsALineOnlyForItsOwnColor(String pattern, Stone color, boolean ex
 
 | Metrik | Wert | Ziel |
 |---|---|---|
-| Branch-Coverage | **100 %** (102 von 102) | min. 90 % (im Build erzwungen) |
-| Line-Coverage | **98.7 %** (78 von 79) | – |
-| Mutation Score (PITest) | **100 %** (80 von 80 Mutanten gekillt) | min. 90 % (im Build erzwungen) |
+| Branch-Coverage | **100 %** (108 von 108) | min. 90 % (im Build erzwungen) |
+| Line-Coverage | **98.9 %** (88 von 89) | – |
+| Mutation Score (PITest) | **98.8 %** (85 von 86 Mutanten gekillt) | min. 90 % (im Build erzwungen) |
 
-Die eine nicht abgedeckte Zeile ist der unsichtbare Standard-Konstruktor von `TicTacToeMain`
-(die Klasse hat nur statische Methoden, darum wird nie ein Objekt davon erstellt).
+Stand 15.12.2026, `./gradlew clean check pitest` auf `main`. Die eine nicht abgedeckte Zeile ist der unsichtbare
+Standard-Konstruktor von `TicTacToeMain` (nur statische Methoden). Der überlebende Mutant ist die Grenze
+`line.length() < MAX_LINE_LENGTH` in `HumanPlayer.readLine()`: Ob 100 oder 101 Zeichen behalten werden, prüft
+noch kein Test.
 
 ## 5. Testrahmen und Erfolgskriterien
 
 - **Wer testet:** der Entwickler selbst (Einzelarbeit).
 - **Wann wird getestet:** lokal bei jeder Änderung und automatisch bei jedem Push und Pull-Request
   über GitHub Actions.
-- **Pass-Kriterium:** alle Tests laufen grün durch (`0 failures, 0 errors`) und die
-  Branch-Coverage ist mindestens 90 %.
-- **Fail-Kriterium / Abbruchbedingung:** ein einziger roter Test oder zu wenig Coverage lässt
-  die CI-Pipeline fehlschlagen. Auf `main` ist Branch Protection aktiv: Änderungen nur per
-  Pull Request, und die Checks `build`, `test` und `gate` (Coverage-Gate) müssen grün sein.
+- **Pass-/Fail-Kriterien:** siehe Gate G1 in Kapitel 11 (alle Tests grün, Branch-Coverage und Mutation Score
+  ≥ 90 %, sonst kein Merge auf `main`).
 
 ## 6. Testumgebung und Testinfrastruktur
 
 - **Sprache / Runtime:** Java 25 (Azul Zulu, bereitgestellt über den DevContainer).
-- **Build-Tool:** Gradle 9.8 (über den `./gradlew`-Wrapper).
-- **Testframeworks (aktuellste Versionen):** JUnit 6.1.3 (`junit-bom`), AssertJ 3.27.7,
+- **Build-Tool:** Gradle 9.8.2 (über den `./gradlew`-Wrapper).
+- **Testframeworks:** JUnit 6.1.3 (`junit-bom`), AssertJ 3.27.7,
   JUnit Pioneer 2.3.0, jqwik 1.10.2, JaCoCo 0.8.15, PITest 1.30.1.
 - **Lokale Ausführung:**
   - `./gradlew test` → Test-Report unter `build/reports/tests/test/index.html`,
@@ -184,6 +181,7 @@ Die eine nicht abgedeckte Zeile ist der unsichtbare Standard-Konstruktor von `Ti
   - `./gradlew e2eTest` → nur die E2E-Tests (`@Tag("e2e")`), Report unter `build/reports/tests/e2eTest/`
   - `./gradlew check` → Unit-Tests, E2E-Tests und Coverage-Verification (min. 90 % Branch)
   - `./gradlew pitest` → Mutation-Report unter `build/reports/pitest/index.html`
+  - `TARGET_ENV=staging APP_URL=http://… ./gradlew environmentTest` → Umgebungsprüfungen gegen eine deployte Umgebung
 - **CI:** `.github/workflows/build.yml` (Schritte `build` und `test`, im DevContainer-Image).
   Der Test-Job führt `./gradlew check pitest` aus (also auch die E2E-Tests) und speichert
   Test- (Unit + E2E), Coverage- und PITest-Report bei jedem Commit als Artifacts.
@@ -195,11 +193,11 @@ Die eine nicht abgedeckte Zeile ist der unsichtbare Standard-Konstruktor von `Ti
 
 | | lokal / dev | CI | staging | prod |
 |---|---|---|---|---|
-| Teststufen | Unit, Integration, E2E, PIT, von Hand spielen | Unit, Integration, E2E, Coverage, PIT, Release-Smoke-Test (JAR) | Smoke-Test, Umgebungsprüfung, Abnahme im Browser, Lasttest (Kap. 15) | nur Smoke-Test nach Deployment/Rollback |
+| Teststufen | Unit, Integration, E2E, PIT, von Hand spielen | Unit, Integration, E2E, Coverage, PIT, Release-Smoke-Test (JAR) | Smoke-Test, Umgebungsprüfung, Abnahme im Browser, Lasttest (Kap. 15, nur geplant) | Smoke-Test und Umgebungsprüfung nach jedem Deployment/Rollback |
 | bewusst nicht | Umgebungsprüfung (lokal gibt es kein nginx/EC2) | nichts gegen echte Umgebung (keine) | Unit-Tests (Artefakt ist schon getestet, wird nicht neu gebaut) | Abnahme, Lasttest, Ausprobieren: trifft echte Spielende |
 | wer | Entwickler, manuell + automatisch | Pipeline, automatisch | Pipeline (Smoke, Umgebungsprüfung), Tester/PO manuell (Abnahme) | Pipeline, automatisch |
-| Werkzeuge | Gradle, JUnit, Pioneer, jqwik, PIT | GitHub Actions, gleiche Werkzeuge | `scripts/deploy.sh` (curl), JUnit (450-2), Browser, k6 | `scripts/deploy.sh` (curl) |
-| Testdaten (falls Rangliste) | beliebige Testdaten | nur erzeugte Testdaten, nach dem Lauf weg | nur Testdaten, **keine** echten Daten (Datenschutz) | **keine** Testdaten. Smoke-Test liest nur (Version), spielt keine Partie, die gespeichert würde |
+| Werkzeuge | Gradle, JUnit, Pioneer, jqwik, PIT | GitHub Actions, gleiche Werkzeuge | `scripts/smoke.sh` (curl), `./gradlew environmentTest` (JUnit), Browser, k6 | `scripts/smoke.sh`, `./gradlew environmentTest` |
+| Testdaten (falls Rangliste) | beliebige Testdaten | nur erzeugte Testdaten, nach dem Lauf weg | nur Testdaten, **keine** echten Daten (Datenschutz) | **keine** Testdaten. Smoke-Test und Umgebungsprüfung lesen nur, spielen keine Partie |
 
 **Fehler, die erst auf staging auffallen** (CI findet sie nicht, weil dort nur der Code getestet wird):
 1. `config.js` fehlt oder ist falsch → das Terminal bleibt leer („config.js fehlt“).
@@ -230,6 +228,7 @@ Die eine nicht abgedeckte Zeile ist der unsichtbare Standard-Konstruktor von `Ti
 | TC-16 | TZ-07 | Gegner spielt die Felder in zufälliger Reihenfolge, PerfectPlayer als X oder O (100 Spiele, jqwik) | `play(...)` | der Gegner gewinnt nie |
 | TC-17 | TZ-07 | Brett `X.. OO. XX.`, O ist dran | `PerfectPlayer.play(...)` | `5` (gewinnt sofort statt nur zu blocken) |
 | TC-18 | TZ-08 | – | `./gradlew check` | Build grün, Branch-Coverage ≥ 90 % |
+| TC-19 | TZ-06 | Eingabe `9`, dann `4` | `HumanPlayer.play(...)` | Meldung nennt „(0-8)“ (Regressionstest F-06) |
 
 TC-01 bis TC-05 sind Beispiele aus den 12 Konstellationen des Parameterized Tests
 (`boardConstellations`); die vollständige Liste steht in `TicTacToeMainTest.java`.
@@ -238,7 +237,7 @@ TC-01 bis TC-05 sind Beispiele aus den 12 Konstellationen des Parameterized Test
 
 Klasse `e2e/GameEndToEndTest` (Tag `e2e`, eigener Task `e2eTest`). Das Spiel wird über `main()`
 gestartet (Mensch = X, GreedyPlayer = O), Pioneer `@StdIo` ersetzt Tastatur und Konsole. Jeder
-Test hat ein Timeout von 5 s in einem eigenen Thread, damit ein hängendes Spiel abgebrochen wird.
+Test hat ein Timeout in einem eigenen Thread (5 s, E2E-10 30 s), damit ein hängendes Spiel abgebrochen wird.
 
 | ID | Zielbezug | Eingabe | Erwartetes Verhalten | Tatsächliches Verhalten |
 |---|---|---|---|---|
@@ -251,6 +250,7 @@ Test hat ein Timeout von 5 s in einem eigenen Thread, damit ein hängendes Spiel
 | E2E-07 | TZ-09 | `abc`, dann Ende der Eingabe (Ctrl+D) | Meldung „game aborted: no more input“, kein Stacktrace | vor dem Fix: Absturz mit `NoSuchElementException` (F-03); jetzt wie erwartet |
 | E2E-08 | TZ-09 | – (PerfectPlayer gegen PerfectPlayer) | ganzes Spiel in < 1 s (DoS durch langsamen Minimax) | wie erwartet (ca. 0.04 s) |
 | E2E-09 | TZ-09 | 7 ungültige Eingaben (wie endlose Eingabe `yes abc \| java -jar …`) | nach 5 × „invalid input“: „game aborted: too many invalid inputs“ | vor dem Fix: Endlosschleife (F-04); jetzt wie erwartet |
+| E2E-10 | TZ-09 | eine Zeile mit 50 Mio. Zeichen ohne Umbruch, dann `3, 4, 5`. Spiel als eigener Prozess mit `-Xmx32m` (wie auf dem Server) | kein `OutOfMemoryError`, X gewinnt | vor dem Fix: `OutOfMemoryError` (F-05, [roter Lauf](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49414276560)); jetzt wie erwartet |
 
 ### 7.2 Gefundene Fehler
 
@@ -260,7 +260,8 @@ Test hat ein Timeout von 5 s in einem eigenen Thread, damit ein hängendes Spiel
 | F-02 | Zahl ausserhalb 0–8 oder besetztes Feld beendet das Spiel mit `IllegalStateException` | wie F-01, abgesichert mit E2E-05 | **behoben** mit dem gleichen Fix (v1.0.2) |
 | F-03 | Endet die Eingabe mitten im Spiel, stürzt das Programm mit Stacktrace ab | E2E-07 | **behoben test-first** (v1.0.3): `HumanPlayerTest.stopsWhenTheInputEnds` (rot), dann Fix |
 | F-04 | Endlose ungültige Eingabe hält das Spiel für immer beschäftigt (DoS) | Review mit `yes abc \| java -jar …`, abgesichert mit E2E-09 | **behoben test-first** (v1.0.3): `HumanPlayerTest.givesUpAfterFiveInvalidInputs` (rot), dann max. 5 Eingaben pro Zug |
-| F-05 | Eine extrem lange Zeile (z.B. 50 MB ohne Zeilenumbruch) führt zu `OutOfMemoryError` | Review (Test mit 50-MB-Zeile) | offen, siehe Abschnitt 10 |
+| F-05 | Eine extrem lange Zeile (z.B. 50 MB ohne Zeilenumbruch) führt zu `OutOfMemoryError`, die Web-Konsole stürzt ab | Review (Test mit 50-MB-Zeile) | **behoben test-first** (Hotfix v1.5.1): zuerst E2E-10 ([rot](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49414276560)), dann Fix `1c37f1d`: `HumanPlayer` liest die Zeile selbst und behält nur 100 Zeichen |
+| F-06 | Meldung bei ungültiger Eingabe nennt die Felder „1-9“ statt „0-8“ | Abnahme 1.4.0 ([abgelehnt](abnahme/1.4.0.md)), die Tests prüften nur „invalid input“ | **behoben test-first** (v1.5.0): `HumanPlayerTest.invalidInputMessageNamesTheFieldsOnTheBoard` ([rot](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49406846018)), dann Fix |
 
 ## 8. Testplan und Zuständigkeiten
 
@@ -272,16 +273,17 @@ Test hat ein Timeout von 5 s in einem eigenen Thread, damit ein hängendes Spiel
 
 ## 9. Testumfang
 
-**Gesamt: 55 Tests** (46 Unit + 9 E2E), zuletzt lokal mit `./gradlew clean check pitest` ausgeführt: **0 Fehler**.
+**Gesamt: 61 Tests** (51 Unit + 10 E2E), am 15.12.2026 lokal mit `./gradlew clean check pitest` ausgeführt: **0 Fehler**.
+Dazu kommen 5 Umgebungsprüfungen (`environmentTest`), die nur gegen eine deployte Umgebung laufen.
 
 | Testklasse | Anzahl | Inhalt |
 |---|---|---|
-| `TicTacToeMainTest` | 27 | 12 × `isWin`, 4 ganze Spiele, 3 × ungültiger Zug, 2 × falsches Muster, 2 × `opponent()`, 4 Einzeltests |
+| `TicTacToeMainTest` | 28 | 12 × `isWin`, 4 ganze Spiele, 3 × ungültiger Zug, 2 × falsches Muster, 2 × `opponent()`, 5 Einzeltests |
 | `ComputerPlayersTest` | 5 | 2 × volles Brett (Greedy + Perfect), 3 × Zug des GreedyPlayer |
 | `PerfectPlayerTest` | 6 | 3 × blocken, 2 × gewinnen, 1 × erstes von gleich guten Feldern |
-| `HumanPlayerTest` | 6 | StdIn/StdOut mit Pioneer, ungültige Eingabe, besetztes Feld, Eingabeende, zu viele Fehleingaben |
+| `HumanPlayerTest` | 10 | StdIn/StdOut mit Pioneer, ungültige Eingabe, besetztes Feld, Eingabeende, zu viele Fehleingaben, Meldung „(0-8)“ (F-06), zu lange Zeile, letzte Zeile ohne Umbruch, kaputte Eingabe |
 | `PerfectPlayerPropertiesTest` | 2 | jqwik-Properties (100 bzw. 50 Durchläufe) |
-| `GameEndToEndTest` | 9 | E2E-01 bis E2E-09 (eigener Task `e2eTest`) |
+| `GameEndToEndTest` | 10 | E2E-01 bis E2E-10 (eigener Task `e2eTest`) |
 
 Parameterized Tests zählen pro Datensatz als eigener Test.
 
@@ -289,11 +291,9 @@ Parameterized Tests zählen pro Datensatz als eigener Test.
 
 | Risiko / Lücke | Warum offen | Mögliches neues Requirement |
 |---|---|---|
-| F-05: extrem lange Eingabezeile → `OutOfMemoryError` | `Scanner.nextLine()` liest die ganze Zeile; ein Limit bräuchte einen eigenen Leser | Eingabe nach z.B. 100 Zeichen abschneiden |
-| Keine festgelegten manuellen Tests (Farben im Terminal, Bedienbarkeit) | nur automatisierte Tests vorhanden | Checkliste für einen kurzen manuellen Test vor jedem Release |
 | Nur Linux (CI) und macOS (lokal) getestet, Windows-Terminal nicht | keine Windows-Umgebung | CI zusätzlich auf `windows-latest` |
 | „Verliert nie“ prüft jqwik nur mit zufälligen Gegnern (100 Spiele), nicht alle möglichen Spiele | Stichprobe reicht als Beispiel für Property-based Testing | vollständige Suche über alle Spielverläufe |
-| E2E-Tests laufen in derselben JVM wie die Tests (`main()` direkt aufgerufen) | einfacher und schnell; der echte Prozess wird nur im Release-Smoke-Test gestartet | E2E-Tests gegen das gebaute JAR |
+| E2E-01–09 laufen in derselben JVM wie die Tests (`main()` direkt aufgerufen) | einfacher und schnell; einen eigenen Prozess starten nur E2E-10 und der Release-Smoke-Test | E2E-Tests gegen das gebaute JAR |
 
 ## 11. Quality Gates
 
@@ -359,9 +359,9 @@ freigeben, schriftlich im Abnahmeprotokoll.
 
 | Klasse | Bedeutung | Beispiel TicTacTest | Freigabe nach prod |
 |---|---|---|---|
-| kritisch | Spiel unbenutzbar oder Sicherheitslücke | Terminal bleibt leer (`config.js` fehlt), Absturz bei Eingabe (wie F-01), Befehle einschleusbar | **blockiert** |
-| hoch | wichtige Funktion falsch, kein Ausweg | Sieg wird nicht erkannt, `PerfectPlayer` verliert | **blockiert** |
-| mittel | Fehler mit Ausweg oder seltenem Auslöser | falsche Version angezeigt, F-05 (50-MB-Zeile) | erlaubt mit Entscheid PO + Issue |
+| kritisch | Spiel unbenutzbar oder Sicherheitslücke | Terminal bleibt leer (`config.js` fehlt), Absturz bei Eingabe (F-01, F-05), Befehle einschleusbar | **blockiert** |
+| hoch | wichtige Funktion falsch, kein Ausweg | Sieg wird nicht erkannt, `PerfectPlayer` verliert, falsche Anleitung in der Meldung (F-06) | **blockiert** |
+| mittel | Fehler mit Ausweg oder seltenem Auslöser | falsche Version angezeigt | erlaubt mit Entscheid PO + Issue |
 | gering | kosmetisch | Tippfehler, Farbe vom Rahmen | erlaubt |
 
 ## 13. Freigabe nach prod
@@ -388,9 +388,6 @@ freigeben, schriftlich im Abnahmeprotokoll.
 **Freigabe:** nur der Release Manager. Wer den Release erstellt oder abgenommen hat, darf ihn **nicht** freigeben
 (Vier-Augen-Prinzip). Die Freigabe stützt sich auf: G3-Lauf, Abnahme-Testprotokoll, Validierung im Abnahmeprotokoll.
 
-**Gültigkeit:** 7 Tage. Wurde in der Zeit staging oder die Infrastruktur geändert (z.B. `tofu apply`, Hotfix
-dazwischen), muss G3 und die Abnahme wiederholt werden.
-
 **Konflikt** (Verifikation grün, Beta-Tester finden die Bedienung verwirrend): Der PO entscheidet. Verwirrend ist
 kein Fehler im Sinn der Spezifikation, aber ein Validierungsproblem. Ist es eine neue Funktion, die man auch später
 verbessern kann → freigeben und Issue. Behindert es das Spielen → nicht freigeben.
@@ -403,8 +400,9 @@ neuen Version (Szenario B in [environments.md](environments.md#b--abgelehnter-re
 **Meine Realität als Einzelperson:** Ich bin alle Rollen. Umsetzbar: alle automatischen Kriterien, Testprotokoll,
 Environment `prod` mit Freigabe-Knopf. Nicht umsetzbar: echte Vier-Augen-Freigabe, Beta-Test, unabhängige
 Abnahme. Verloren geht der fremde Blick: Ich teste, was ich mir gedacht habe, nicht was andere tun. Umgang: Ich
-halte mich trotzdem an das Testprotokoll, mache die Freigabe frühestens am nächsten Tag (mit Abstand) und lasse
-bei grösseren Änderungen eine Kollegin oder einen Kollegen aus der Klasse kurz auf staging spielen.
+halte mich trotzdem an das Testprotokoll und gebe erst frei, wenn die Abnahme auf staging bestanden und das Protokoll
+auf main ist (das erzwingt der Job `gate`). Bei grösseren Änderungen lasse ich eine Kollegin oder einen Kollegen aus
+der Klasse kurz auf staging spielen.
 
 ## 14. Rollback
 
@@ -413,10 +411,11 @@ bei grösseren Änderungen eine Kollegin oder einen Kollegen aus der Klasse kurz
   die Freigabe (GitHub kennt keine Ausnahme pro Lauf). Auslösen dürfen Betrieb und Release Manager (in meinem
   Projekt: ich). Dokumentiert wird er danach im Release.
 - **Erlaubte Versionen:** nur Versionen, die schon auf prod liefen und freigegeben waren (technisch: Vermerk
-  „auf prod deployt“ im Release, sonst bricht `deploy` ab). Nie ein abgelehnter
-  Release und nie eine Version, der ein später ausgelieferter Hotfix fehlt, ausser der Hotfix verursacht den Fehler.
-- **Prüfung danach:** gleicher Smoke-Test wie bei G3 (Version Backend + Frontend = Zielversion innerhalb 60 s,
-  JAR startet), danach eine Partie im Browser von Hand.
+  „auf prod deployt“ im Release, sonst bricht `deploy` ab, ein abgelehnter Release scheitert schon am Gate).
+  Nie eine Version, der ein später ausgelieferter Hotfix fehlt, ausser der Hotfix verursacht den Fehler: Diese
+  Regel gilt **nur organisatorisch**, die Pipeline prüft beim Rollback die Hotfixes nicht.
+- **Prüfung danach:** automatisch die gleichen Smoke-Tests und Umgebungsprüfungen wie bei jedem Deployment, danach
+  eine Partie im Browser von Hand.
 
 ## 15. Kapazität (theoretisch)
 
