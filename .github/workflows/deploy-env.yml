@@ -177,7 +177,7 @@ jobs:
       - name: Smoke-Tests
         run: scripts/smoke.sh "$APP_URL" "${{ steps.changes.outputs.expected_backend }}" "${{ steps.changes.outputs.expected_frontend }}"
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: zulu
           java-version: 25

@@ -1,7 +1,7 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 1.4
+**Dokument-Version:** 1.5
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
@@ -22,6 +22,7 @@ die Quality Gates, Freigabe und Rollback. Umgebungen und Promotion-Ablauf stehen
 | 1.2 | 15.12.2026 | Abnahme-Testsuite, von aussen nicht prüfbare Anforderungen, Reflexion, TZ-U04 für alle Umgebungen (Auftrag 450-2) |
 | 1.3 | 15.12.2026 | Testduplikate entfernt, Grenztest 100 Zeichen (Mutation Score 100 %) |
 | 1.4 | 15.12.2026 | Gradle 9.9.4, JaCoCo 0.8.16, PITest 1.31.0 (neuste stabile Versionen), Zahlen erneut geprüft |
+| 1.5 | 15.12.2026 | Widerspruch Java-Version (Corretto auf der Instanz) behoben, TZ-11 präzisiert, TZ-14 für Release und Freigabe, jedes Gate-Kriterium mit Testziel, Hinweis zu den älteren Abnahmeprotokollen korrigiert |
 
 ## 1. Einleitung
 
@@ -55,8 +56,8 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
   ungültige oder böswillige Eingaben bringen das Spiel nicht zum Absturz oder Hängen (E2E).
 - **TZ-10:** Nach jedem Deployment ist die Umgebung erreichbar und liefert genau die deployte
   Version von Backend und Frontend aus (Smoke-Test).
-- **TZ-11:** Die Umgebung erfüllt die Anforderungen aus der Umgebungsmatrix (Java-, ttyd-Version,
-  Ports, Banner, Zugriff), siehe [environments.md](environments.md#2-umgebungsmatrix). Automatisch von aussen
+- **TZ-11:** Die Umgebung erfüllt die Anforderungen aus der Umgebungsmatrix (Ports, Hinweis
+  „STAGING“, Konfiguration, interne Informationen), siehe [environments.md](environments.md#2-umgebungsmatrix). Automatisch von aussen
   geprüft mit `./gradlew environmentTest` (`EnvironmentTest`, nach jedem Deployment in der Pipeline):
   - **TZ-U01:** Das Frontend verwendet Web-Konsole und Backend derselben Umgebung (`config.js` nur mit relativen Pfaden).
   - **TZ-U02:** Auf staging ist der Hinweis „STAGING“ eingeschaltet (nur staging).
@@ -70,6 +71,8 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
   derselbe Lauf [grün](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49504687498).
 - **TZ-12:** Neue Funktionen sind im Browser so bedienbar, wie sie gewünscht waren (Abnahme, Validierung).
 - **TZ-13:** prod verträgt die geforderte Anzahl gleichzeitiger Partien (Kapitel 15).
+- **TZ-14:** Nach prod kommt nur ein nachvollziehbarer Release (Tag = Version, Changelog, Commit auf main oder
+  `hotfix/*`), der auf staging bestanden hat, nicht abgelehnt ist und von einer berechtigten Person freigegeben wurde.
 
 ## 3. Teststrategie und Teststufen
 
@@ -119,7 +122,7 @@ private static final String DRAW_BOARD = "XOX XXO OXO";
 ```
 
 **Spieler-Fixture** – `@BeforeEach setUp()` legt in `TicTacToeMainTest` vor *jeder*
-Testmethode zwei frische `GreedyPlayer` an, damit kein Test von einer Partie eines anderen Tests beeinflusst wird.
+Testmethode einen frischen `GreedyPlayer` als X an, damit kein Test ein Objekt eines anderen Tests verwendet.
 
 **Helper** – `Boards.toBoard(...)` übersetzt so ein Muster in das `Stone[]` mit neun Feldern,
 das das Spiel erwartet, `Boards.emptyBoard()` liefert ein leeres Brett. Er liegt in einer eigenen Klasse, damit alle Testklassen ihn benutzen
@@ -178,7 +181,8 @@ in `HumanPlayer.readLine()` prüft `keepsAtMostOneHundredCharacters` (100 Leerze
 
 ## 6. Testumgebung und Testinfrastruktur
 
-- **Sprache / Runtime:** Java 25 (Azul Zulu, bereitgestellt über den DevContainer).
+- **Sprache / Runtime:** Java 25 (Azul Zulu, bereitgestellt über den DevContainer). Auf den Instanzen (staging, prod) läuft
+  Amazon Corretto 25 (siehe [environments.md](environments.md#2-umgebungsmatrix)).
 - **Build-Tool:** Gradle 9.9.4 (über den `./gradlew`-Wrapper, mit Prüfsumme der Distribution).
 - **Testframeworks (neuste stabile Versionen, geprüft am 15.12.2026 auf Maven Central und gradle.org):** JUnit 6.1.3 (`junit-bom`), AssertJ 3.27.7,
   JUnit Pioneer 2.3.0, jqwik 1.10.2, JaCoCo 0.8.16, PITest 1.31.0. Vorabversionen (z.B. JUnit 6.2.0-M1, AssertJ 4.0.0-M1) bewusst nicht.
@@ -222,7 +226,8 @@ in `HumanPlayer.readLine()` prüft `keepsAtMostOneHundredCharacters` (100 Leerze
 2. nginx leitet den WebSocket `/tty/` nicht richtig weiter → die Seite lädt, aber man kann nicht spielen.
 3. Ein Release hat ein Asset nicht (wie `1.0.3` ohne Frontend-Archiv) → gemischter Stand Backend/Frontend.
 4. `-Xmx64m` ist zu klein für eine neue Version, die JVM startet auf der Instanz nicht (lokal hat man mehr Speicher).
-5. Falsche Java-Version auf der Instanz (Corretto statt Zulu) oder fehlendes Ausführungsrecht für den Benutzer `tictactest`.
+5. Fehlende oder andere Java-Version auf der Instanz (z.B. Corretto 25 nicht installiert) oder fehlendes
+   Ausführungsrecht für den Benutzer `tictactest`. Lokal und in der CI läuft Zulu, darum fällt das dort nicht auf.
 
 ## 7. Testfallbeschreibungen
 
@@ -337,8 +342,8 @@ Nicht erfüllt: Branch Protection verhindert den Merge. Ausnahme: keine.
 | Kriterium | TZ | A/M | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
 |---|---|---|---|---|
 | CI auf dem Tag-Commit grün (G1 erfüllt) | alle | A | `release.yml`, Lauf in Actions | technisch: `release.yml` führt `./gradlew check` aus |
-| Tag-Commit liegt auf main (oder auf `hotfix/X.Y.Z`) | – | A | `release.yml` | technisch: Schritt *Release-Bedingungen pruefen* |
-| `version` in `build.gradle` = Tag, `CHANGELOG.md` hat Abschnitt `## X.Y.Z` | – | A | `release.yml` | technisch: Schritt *Release-Bedingungen pruefen* |
+| Tag-Commit liegt auf main (oder auf `hotfix/X.Y.Z`) | TZ-14 | A | `release.yml` | technisch: Schritt *Release-Bedingungen pruefen* |
+| `version` in `build.gradle` = Tag, `CHANGELOG.md` hat Abschnitt `## X.Y.Z` | TZ-14 | A | `release.yml` | technisch: Schritt *Release-Bedingungen pruefen* |
 | Release-Smoke-Test: JAR mit `java -jar`, Eingabe `3, 4, 5` → „winner is: CROSS“ | TZ-06, TZ-09 | A | `release.yml` | technisch: Schritt *JAR testen* |
 | keine offenen Fehler der Klasse kritisch/hoch (Kap. 12) | alle | M | Entwickler vor dem Tag, GitHub Issues. Mensch, weil die Einstufung ein Urteil ist | organisatorisch |
 
@@ -361,12 +366,12 @@ Kandidat für prod. staging mit `deploy` zurück auf den letzten Kandidaten.
 | Kriterium | TZ | A/M | V/V | Wer prüft, wo dokumentiert | Umsetzung in der Pipeline |
 |---|---|---|---|---|---|
 | G3 war für genau diese Version grün (gleiche SHA-256) | TZ-10, 11 | A | Verifikation | Pipeline, Lauf von G3 | technisch: Job `gate` verlangt den Vermerk „G3 bestanden“ im Release. Gleiche Datei: prod lädt dasselbe Release-Asset und prüft dieselbe `.sha256` |
-| Version ist nicht als „abgelehnt“ markiert und enthält alle Hotfixes, die schon auf prod liefen (`git merge-base --is-ancestor`) | – | A | Verifikation | Pipeline | technisch: Job `gate` (Titel des Releases) und Schritt *Hotfixes enthalten bzw. Rollback erlaubt* (vor dem Deployment) |
+| Version ist nicht als „abgelehnt“ markiert und enthält alle Hotfixes, die schon auf prod liefen (`git merge-base --is-ancestor`) | TZ-14 | A | Verifikation | Pipeline | technisch: Job `gate` (Titel des Releases) und Schritt *Hotfixes enthalten bzw. Rollback erlaubt* (vor dem Deployment) |
 | Abnahme-Testprotokoll: alle Abnahmefälle bestanden (mind. eine Partie mit Sieg, eine mit Unentschieden, ungültige Eingabe, beide Versionen sichtbar) | TZ-09, TZ-12 | M | Verifikation | Tester, Protokoll `docs/abnahme/X.Y.Z.md` | technisch: Job `gate` verlangt die Datei auf main mit `**Entscheid:** freigegeben` und verlinkt sie im Lauf. Den Inhalt prüft ein Mensch |
 | neue Funktionen entsprechen dem Wunsch (Abnahme durch PO) | TZ-12 | M | Validierung | Product Owner, im Abnahmeprotokoll | organisatorisch |
 | Rückmeldungen der Beta-Tester ausgewertet, kein ungelöster Punkt „unbrauchbar/verwirrend“ | TZ-12 | M | Validierung | PO, im Abnahmeprotokoll | organisatorisch |
 | keine offenen Fehler kritisch/hoch | alle | M | Verifikation | Tester, GitHub Issues | organisatorisch |
-| Freigabe in GitHub Environment `prod` durch Required Reviewer, **nicht** die Person, die den Release erstellt hat | – | M | – | Release Manager, Freigabe im Workflow-Lauf | technisch: Environment `prod` mit Required Reviewer, nur von `main` und Tags `v*`. Vier-Augen nur organisatorisch (als Einzelperson ist *prevent self-review* aus) |
+| Freigabe in GitHub Environment `prod` durch Required Reviewer, **nicht** die Person, die den Release erstellt hat | TZ-14 | M | – | Release Manager, Freigabe im Workflow-Lauf | technisch: Environment `prod` mit Required Reviewer, nur von `main` und Tags `v*`. Vier-Augen nur organisatorisch (als Einzelperson ist *prevent self-review* aus) |
 
 Die menschlichen Kriterien lassen sich nicht automatisieren: Ob eine Bedienung verständlich ist oder eine Funktion
 das Gewünschte tut, ist eine Einschätzung und kein „richtig/falsch“. Nicht erfüllt: keine Promotion, der Release wird
@@ -431,7 +436,8 @@ sehen: die Seite im Browser, das Spielen über den WebSocket und ob Texte verst�
 
 Nicht in der Suite: was CI und Pipeline schon automatisch prüfen (Spiel-Logik, Versionen per HTTP, Ports) und der
 Lasttest (Kapitel 15). Die Protokolle 1.3.0–1.7.0 entstanden vor dieser Festlegung und nummerieren die Fälle noch
-anders, decken sie aber ab.
+anders. Sie decken die Suite nicht überall ganz ab: bei 1.5.1 fehlen A-01 und A-05, bei 1.7.0 A-01 und A-04.
+Ab dem nächsten Release gilt die Suite vollständig.
 
 **Meine Realität als Einzelperson:** Ich bin alle Rollen. Umsetzbar: alle automatischen Kriterien, Testprotokoll,
 Environment `prod` mit Freigabe-Knopf. Nicht umsetzbar: echte Vier-Augen-Freigabe, Beta-Test, unabhängige

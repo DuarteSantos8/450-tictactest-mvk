@@ -47,7 +47,7 @@ ssh-keygen -t ed25519 -f ~/.ssh/tictactest
 # Zugangsdaten aus dem Learner Lab (AWS Details → AWS CLI) nach ~/.aws/credentials kopieren
 aws sts get-caller-identity
 
-cd infra
+cd infra/envs/staging   # bzw. infra/envs/prod, seit Auftrag 324-2
 tofu init      # Provider herunterladen
 tofu plan      # zeigt, was passieren würde (immer zuerst anschauen!)
 tofu apply     # Ressourcen anlegen

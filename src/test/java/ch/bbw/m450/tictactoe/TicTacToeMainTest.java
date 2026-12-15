@@ -44,16 +44,13 @@ class TicTacToeMainTest implements WithAssertions {
 
 	private GreedyPlayer xPlayer;
 
-	private GreedyPlayer oPlayer;
-
 	/**
-	 * Fixture: every test starts with two fresh players, so no test can be influenced by a
-	 * game another test has played before.
+	 * Fixture: every test starts with a fresh X player (the greedy player has no state, but so
+	 * no test depends on an object another test has used).
 	 */
 	@BeforeEach
 	void setUp() {
 		xPlayer = new GreedyPlayer();
-		oPlayer = new GreedyPlayer();
 	}
 
 	@ParameterizedTest(name = "{1} on \"{0}\" -> {2}")
