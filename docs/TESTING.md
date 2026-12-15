@@ -1,7 +1,7 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 1.2
+**Dokument-Version:** 1.3
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
@@ -18,6 +18,7 @@ die Quality Gates, Freigabe und Rollback. Umgebungen und Promotion-Ablauf stehen
 | 0.8 | 25.10.2026 | E2E-Testfälle, gefundene Fehler F-01 bis F-05, offene Risiken |
 | 0.9 | 02.12.2026 | Tests pro Umgebung (6.1), TZ-10 bis TZ-13, Quality Gates G1–G4, Fehlerklassifikation, Freigabe nach prod, Rollback, Kapazität (Auftrag 450-1) |
 | 1.0 | 14.12.2026 | Umgebungsprüfungen TZ-U01–U05, Spalte *Umsetzung in der Pipeline* in G1–G4, Abnahmeprotokolle unter `docs/abnahme/` (Auftrag 324-3) |
+| 1.3 | 15.12.2026 | Testduplikate entfernt, Grenztest 100 Zeichen (Mutation Score 100 %) |
 | 1.2 | 15.12.2026 | Abnahme-Testsuite, von aussen nicht prüfbare Anforderungen, Reflexion, TZ-U04 für alle Umgebungen (Auftrag 450-2) |
 | 1.1 | 15.12.2026 | Zahlen aus `./gradlew clean check pitest` nachgeführt, F-05 behoben (E2E-10), F-06 aus dem abgelehnten Release 1.4.0, Freigabe- und Rollback-Regeln an die Pipeline angepasst |
 
@@ -160,12 +161,11 @@ void isWinDetectsALineOnlyForItsOwnColor(String pattern, Stone color, boolean ex
 |---|---|---|
 | Branch-Coverage | **100 %** (108 von 108) | min. 90 % (im Build erzwungen) |
 | Line-Coverage | **98.9 %** (88 von 89) | – |
-| Mutation Score (PITest) | **98.8 %** (85 von 86 Mutanten gekillt) | min. 90 % (im Build erzwungen) |
+| Mutation Score (PITest) | **100 %** (86 von 86 Mutanten gekillt) | min. 90 % (im Build erzwungen) |
 
 Stand 15.12.2026, `./gradlew clean check pitest` auf `main`. Die eine nicht abgedeckte Zeile ist der unsichtbare
-Standard-Konstruktor von `TicTacToeMain` (nur statische Methoden). Der überlebende Mutant ist die Grenze
-`line.length() < MAX_LINE_LENGTH` in `HumanPlayer.readLine()`: Ob 100 oder 101 Zeichen behalten werden, prüft
-noch kein Test.
+Standard-Konstruktor von `TicTacToeMain` (nur statische Methoden). Die Grenze `line.length() < MAX_LINE_LENGTH`
+in `HumanPlayer.readLine()` prüft `keepsAtMostOneHundredCharacters` (100 Leerzeichen + „4“ bleibt ungültig).
 
 ## 5. Testrahmen und Erfolgskriterien
 
@@ -295,10 +295,10 @@ Dazu kommen 5 Umgebungsprüfungen (`environmentTest`), die nur gegen eine deploy
 
 | Testklasse | Anzahl | Inhalt |
 |---|---|---|
-| `TicTacToeMainTest` | 28 | 12 × `isWin`, 4 ganze Spiele, 3 × ungültiger Zug, 2 × falsches Muster, 2 × `opponent()`, 5 Einzeltests |
+| `TicTacToeMainTest` | 27 | 12 × `isWin`, 4 ganze Spiele, 3 × ungültiger Zug, 2 × falsches Muster, 2 × `opponent()`, 4 Einzeltests |
 | `ComputerPlayersTest` | 5 | 2 × volles Brett (Greedy + Perfect), 3 × Zug des GreedyPlayer |
-| `PerfectPlayerTest` | 6 | 3 × blocken, 2 × gewinnen, 1 × erstes von gleich guten Feldern |
-| `HumanPlayerTest` | 10 | StdIn/StdOut mit Pioneer, ungültige Eingabe, besetztes Feld, Eingabeende, zu viele Fehleingaben, Meldung „(0-8)“ (F-06), zu lange Zeile, letzte Zeile ohne Umbruch, kaputte Eingabe |
+| `PerfectPlayerTest` | 6 | 3 × blocken und 2 × gewinnen (ein Parameterized Test), 1 × erstes von gleich guten Feldern |
+| `HumanPlayerTest` | 11 | StdIn/StdOut mit Pioneer, ungültige Eingabe, besetztes Feld, Eingabeende, zu viele Fehleingaben, Meldung „(0-8)“ (F-06), zu lange Zeile, Grenze genau 100 Zeichen, letzte Zeile ohne Umbruch, kaputte Eingabe |
 | `PerfectPlayerPropertiesTest` | 2 | jqwik-Properties (100 bzw. 50 Durchläufe) |
 | `GameEndToEndTest` | 10 | E2E-01 bis E2E-10 (eigener Task `e2eTest`) |
 

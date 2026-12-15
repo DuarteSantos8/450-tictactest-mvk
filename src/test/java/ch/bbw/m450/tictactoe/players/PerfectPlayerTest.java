@@ -18,22 +18,16 @@ class PerfectPlayerTest implements WithAssertions {
 
 	private final PerfectPlayer perfectPlayer = new PerfectPlayer();
 
-	// the opponent (X) has two in a line, the perfect player (O) must block the third field
-	@ParameterizedTest(name = "\"{0}\" -> O blocks {1}")
+	// the first three: X has two in a line, O must block the third field.
+	// the last two: O can win right now, winning is better than blocking X
+	@ParameterizedTest(name = "\"{0}\" -> O plays {1}")
 	@CsvSource({
 			"XX. .O. ..., 2",
 			"X.. .O. X.., 3",
-			"..X .O. ..X, 5" })
-	void blocksTheOpponent(String pattern, int expectedMove) {
-		assertThat(perfectPlayer.play(toBoard(pattern), Stone.CIRCLE)).isEqualTo(expectedMove);
-	}
-
-	// the perfect player (O) can win right now: winning is better than blocking X
-	@ParameterizedTest(name = "\"{0}\" -> O wins with {1}")
-	@CsvSource({
+			"..X .O. ..X, 5",
 			"OO. XX. X.., 2",
 			"X.. OO. XX., 5" })
-	void winsWhenItCan(String pattern, int expectedMove) {
+	void blocksOrWins(String pattern, int expectedMove) {
 		assertThat(perfectPlayer.play(toBoard(pattern), Stone.CIRCLE)).isEqualTo(expectedMove);
 	}
 

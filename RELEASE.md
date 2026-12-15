@@ -45,6 +45,10 @@ Wird eine Zahl erhöht, werden die Zahlen rechts davon wieder `0` (z.B. `1.2.3` 
 Änderungen nur an Tests, CI oder Doku brauchen keinen eigenen Release, sie kommen mit dem
 nächsten Release mit.
 
+GitHub sortiert die Releases nach Datum. Ein Hotfix für eine ältere Version (z.B. `v1.5.1`, siehe
+[deployment.md](docs/deployment.md#hotfix-anleitung-für-den-notfall)) erscheint darum zwischen neueren Versionen und ist
+nicht „Latest“. Massgebend für die Reihenfolge der Versionen ist `CHANGELOG.md`.
+
 ## Bedingungen vor einem Release
 
 | Bedingung | Wie wird sie sichergestellt? |

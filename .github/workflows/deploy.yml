@@ -13,6 +13,10 @@ on:
         description: 'Umgebung'
         type: choice
         options: [staging, prod]
+      all:
+        description: 'Backend und Frontend deployen (sonst nur, was sich gegenueber der laufenden Version unterscheidet)'
+        type: boolean
+        default: false
 
 jobs:
   deploy:
@@ -22,4 +26,5 @@ jobs:
     with:
       environment: ${{ inputs.environment }}
       version: ${{ inputs.version }}
+      all: ${{ inputs.all }}
     secrets: inherit

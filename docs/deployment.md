@@ -280,13 +280,15 @@ startet es beim Booten wieder.
 ### Gezielt eine Version deployen
 
 *Actions → deploy → Run workflow*, Version z.B. `1.1.0` eingeben und seit Auftrag 324-3 die Umgebung wählen.
-Deployt die Teile, die sich gegenüber der laufenden Version unterscheiden.
+Normal deployt er nur die Teile, die sich gegenüber der laufenden Version unterscheiden (Regel aus 324-3). Mit dem
+Häkchen **all** deployt er Backend **und** Frontend genau dieser Version (Auftrag 3, Teil 5), z.B. für einen
+Rollback, wenn man sicher sein will, dass beide Teile stimmen.
 Die Eingabe wird geprüft (Format `X.Y.Z`, Release muss existieren) und nur über eine Umgebungsvariable verwendet,
 damit man keine Befehle einschleusen kann.
 
 | Fall | Vorgehen |
 |---|---|
-| Rollback | `deploy` mit der alten Version starten |
+| Rollback | `deploy` mit der alten Version starten, bei Bedarf mit **all** |
 | Kaputter Release | Die Prüfung schlägt fehl (Smoke-Test oder Versionsprüfung), der Lauf ist rot. Danach `deploy` mit der letzten guten Version, das dauert ca. 1 Minute. |
 | Nach `tofu destroy` + `tofu apply` | `infra/update-github-env.sh <umgebung>` (neue `INSTANCE_ID` und `APP_URL`), dann `deploy` mit der aktuellen Version. Die README-URL ändert sich, weil die Elastic IP neu ist. |
 

@@ -15,6 +15,10 @@ on:
         description: 'Version ohne v, z.B. 1.3.0'
         type: string
         required: true
+      all:
+        description: 'Backend und Frontend deployen, auch wenn sie sich nicht geaendert haben'
+        type: boolean
+        default: false
 
 env:
   # Eingaben ueber Variablen statt direkt im Skript (sonst koennte eine Eingabe Befehle einschleusen)
@@ -116,6 +120,11 @@ jobs:
           echo "$TARGET_ENV laeuft mit Backend '$RUNNING_BACKEND', Frontend '$RUNNING_FRONTEND'"
           BACKEND=$(scripts/changes.sh backend "$RUNNING_BACKEND" "$VERSION")
           FRONTEND=$(scripts/changes.sh frontend "$RUNNING_FRONTEND" "$VERSION")
+          # von Hand gewaehlt (z.B. Rollback, Wiederaufbau): beide Teile genau dieser Version
+          if [ "${{ inputs.all }}" = true ]; then
+            BACKEND=true
+            FRONTEND=true
+          fi
           # erwartete Versionen nach dem Deployment (unveraenderte Teile bleiben auf ihrer Version)
           [ "$BACKEND" = true ] && EXPECTED_BACKEND=$VERSION || EXPECTED_BACKEND=$RUNNING_BACKEND
           [ "$FRONTEND" = true ] && EXPECTED_FRONTEND=$VERSION || EXPECTED_FRONTEND=$RUNNING_FRONTEND
