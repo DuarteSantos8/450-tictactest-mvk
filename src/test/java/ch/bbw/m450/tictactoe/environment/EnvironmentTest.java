@@ -66,11 +66,14 @@ class EnvironmentTest implements WithAssertions {
 	void noSshFromOutside() {
 		var host = URI.create(APP_URL).getHost();
 
-		assertThatThrownBy(() -> {
-			try (var socket = new Socket()) {
-				socket.connect(new InetSocketAddress(host, 22), 3000);
-			}
-		}).isInstanceOf(IOException.class);
+		assertThatThrownBy(() -> connect(host, 22)).isInstanceOf(IOException.class);
+	}
+
+	// opens a connection and closes it again right away, fails after 3 seconds
+	private static void connect(String host, int port) throws IOException {
+		try (var socket = new Socket()) {
+			socket.connect(new InetSocketAddress(host, port), 3000);
+		}
 	}
 
 	@Test
