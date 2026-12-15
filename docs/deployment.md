@@ -500,3 +500,51 @@ Beispiel: Auf prod läuft `1.5.0`, staging hat `1.6.0` in der Abnahme, main hat 
 (liefen schon auf prod, waren also freigegeben). Ein abgelehnter Release scheitert schon am Gate. Die Freigabe
 braucht es technisch trotzdem (ein Klick, keine neue Abnahme). Deployt wird nur, was sich zwischen den beiden
 Versionen unterscheidet, danach laufen Smoke-Tests und Umgebungsprüfungen.
+
+### Nachweis (14./15.12.2026)
+
+Versionen jeweils als *Backend / Frontend*, gelesen von `/backend/version.txt` und `/version.txt`.
+Abnahmeprotokolle: [docs/abnahme/](abnahme/).
+
+**Vorbereitung (324-2, Teil 5 angewendet):** `tofu apply` in `infra/envs/staging` und `infra/envs/prod` ersetzte
+beide Instanzen (`user_data` geändert, Elastic IPs blieben), prod bekam Löschschutz und keinen Port 22 mehr.
+Danach `infra/update-github-env.sh` für beide Umgebungen und staging mit [deploy 1.2.3 staging](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49386863141)
+neu deployt. prod blieb leer bis zur ersten Promotion (ein Deployment von Hand an den Gates vorbei war nicht
+gewollt). Der erste Versuch [deploy 1.2.3 staging](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49386019312) scheiterte an `429 Too Many Requests` von
+Maven Central bei den Umgebungsprüfungen, behoben mit dem Gradle-Cache (PR #32).
+Demo der Environments: [environments staging](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49382434209) und [environments prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49382444236) geben
+verschiedene `APP_URL`/`INSTANCE_ID` aus.
+
+| Fall | Läufe | staging vorher → nachher | prod vorher → nachher |
+|---|---|---|---|
+| **1 Normale Promotion** | [release v1.3.0](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49387622960) → Abnahme [1.3.0](abnahme/1.3.0.md) → [deploy 1.3.0 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49388912539) (Freigabe) | 1.2.3 / 1.2.3 → 1.3.0 / 1.3.0 | leer → 1.3.0 / 1.3.0 |
+| **2 Abgelehnt + Überspringen** | [release v1.4.0](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49405753117) (nur Backend) → Abnahme [1.4.0](abnahme/1.4.0.md) **abgelehnt** → [deploy 1.4.0 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49406716388) **rot** am Gate („als abgelehnt markiert“, keine Freigabe angefragt). Regressionstest zuerst [rot](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49406846018), dann Fix → v1.5.0 → Abnahme [1.5.0](abnahme/1.5.0.md) → [deploy 1.5.0 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49409067808) | 1.3.0 / 1.3.0 → 1.4.0 / 1.3.0 → 1.5.0 / 1.5.0 | 1.3.0 / 1.3.0 (bleibt bei 1.4.0) → 1.5.0 / 1.5.0: `backend=true frontend=true`, prod bekam auch die Backend-Änderung, die nur in 1.4.0 lag |
+| **3 Fehlgeschlagenes Gate** | `APP_URL` von staging absichtlich auf die prod-URL gesetzt, dann [release v1.5.0](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49407639153): Smoke-Test **rot** („Backend meldet 1.5.0 (ist: 1.3.0)“). [deploy 1.5.0 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49408229975) **rot** am Gate „G3 auf staging nicht bestanden“, keine Freigabe möglich. Nach `infra/update-github-env.sh staging`: [deploy 1.5.0 staging](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49408329484) grün | 1.4.0 / 1.3.0 → 1.5.0 / 1.5.0 (deployt, aber nicht bestanden) | 1.3.0 / 1.3.0 (unverändert) |
+| **4 Hotfix** | Ausgangslage: [release v1.6.0](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49412543838) auf staging in Abnahme, auf main zusätzlich PR #40 (Quellcode-Link, unreleased). `hotfix/1.5.1` ab `v1.5.0`, Regressionstest E2E-10 zuerst [rot](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49414276560) (`OutOfMemoryError` mit `-Xmx32m`), Fix per PR #41 → [release v1.5.1](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49490105386) (nicht „Latest“) → Abnahme [1.5.1](abnahme/1.5.1.md) → [deploy 1.5.1 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49490878463). Danach PR „Merge hotfix/1.5.1 nach main“, [release v1.7.0](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49494037247) → Abnahme [1.7.0](abnahme/1.7.0.md) → [deploy 1.7.0 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49494796553) | 1.5.0 / 1.6.0 → 1.5.1 / 1.5.1 (Abnahme 1.6.0 unterbrochen) → 1.5.1 / 1.7.0 | 1.5.0 / 1.5.0 → **1.5.1 / 1.5.0** (`backend=true frontend=false`: nur der Fix) → 1.5.1 / 1.7.0 |
+| **5 Rollback** | [deploy 1.5.1 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49497012666) (Rollback, erlaubt weil 1.5.1 schon auf prod lief) → [deploy 1.7.0 prod](https://github.com/DuarteSantos8/450-tictactest-mvk/actions/runs/49497281914) | 1.5.1 / 1.7.0 (unverändert) | 1.5.1 / 1.7.0 → 1.5.1 / 1.5.1 → 1.5.1 / 1.7.0 |
+
+**Gleiche Datei auf staging und prod (Fall 1):** SHA-256 per SSM gelesen (`sha256sum /opt/tictactest/tictactest.jar`):
+
+| | SHA-256 von `tictactest.jar` |
+|---|---|
+| staging `i-05de9101b38ba6d88` | `a525cad836ef37fc0377c4b39ff75e54720f27815a7238d212d5bfa04454fde7` |
+| prod `i-08fb8f60a44a35a92` | `a525cad836ef37fc0377c4b39ff75e54720f27815a7238d212d5bfa04454fde7` |
+| `tictactest-1.3.0.jar.sha256` im Release | `a525cad836ef37fc0377c4b39ff75e54720f27815a7238d212d5bfa04454fde7` |
+
+Das Frontend (`index.html`, `app.js`, `style.css`, `version.txt`) hatte von aussen auf beiden Umgebungen dieselbe
+Prüfsumme, nur `config.js` unterscheidet sich (kommt von der Infrastruktur, `environment: 'staging'` bzw. `'prod'`).
+
+**Hotfix ohne unfertige Änderungen:** `git diff --stat v1.5.0 v1.5.1` zeigt nur `HumanPlayer.java`, die Tests,
+`build.gradle` (Version) und `CHANGELOG.md`. `git merge-base --is-ancestor v1.5.1 main` ist wahr (Fix auf main),
+`git merge-base --is-ancestor v1.5.1 v1.6.0` falsch: 1.6.0 hätte die Pipeline nach dem Hotfix nicht mehr nach prod
+gelassen (Schritt *Hotfixes enthalten*).
+
+**Erkenntnisse:**
+- Die Änderungserkennung gegen die **laufende** Version war entscheidend: In Fall 2 hätte ein Vergleich mit dem
+  vorherigen Tag (`v1.4.0`) nur das Frontend nach prod gebracht.
+- Die Gates vor der Freigabe sparen dem Release Manager Arbeit: Ein abgelehnter oder nicht geprüfter Release
+  erscheint gar nicht erst als „Review deployments“.
+- Die Lab-Session lief zwischen Fall 4 und dem Hotfix-Tag ab. Nichts ging kaputt: Die Instanzen starteten mit
+  denselben IPs und Versionen, nach dem Erneuern der Secrets ging es weiter.
+- Ein Regressionstest muss die Bedingungen der Umgebung nachbilden: F-05 trat mit viel Speicher (Test-JVM) gar
+  nicht auf, erst mit `-Xmx32m` wie auf dem Server.
