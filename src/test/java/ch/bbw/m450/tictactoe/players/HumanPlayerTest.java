@@ -69,8 +69,9 @@ class HumanPlayerTest implements WithAssertions {
 	@StdIo({ "a", "b", "c", "d", "e" })
 	void givesUpAfterFiveInvalidInputs() {
 		var player = new HumanPlayer();
+		var board = emptyBoard();
 
-		assertThatThrownBy(() -> player.play(emptyBoard(), Stone.CROSS))
+		assertThatThrownBy(() -> player.play(board, Stone.CROSS))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("too many invalid inputs");
 	}
@@ -79,8 +80,9 @@ class HumanPlayerTest implements WithAssertions {
 	@StdIo({ "abc" }) // after "abc" the input ends (like Ctrl+D)
 	void stopsWhenTheInputEnds() {
 		var player = new HumanPlayer();
+		var board = emptyBoard();
 
-		assertThatThrownBy(() -> player.play(emptyBoard(), Stone.CROSS))
+		assertThatThrownBy(() -> player.play(board, Stone.CROSS))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessage("no more input");
 	}
@@ -131,8 +133,10 @@ class HumanPlayerTest implements WithAssertions {
 				throw new IOException("broken");
 			}
 		});
+		var player = new HumanPlayer();
+		var board = emptyBoard();
 
-		assertThatThrownBy(() -> new HumanPlayer().play(emptyBoard(), Stone.CROSS))
+		assertThatThrownBy(() -> player.play(board, Stone.CROSS))
 				.isInstanceOf(UncheckedIOException.class);
 		assertThat(out.capturedString()).contains("where to put the next CROSS? (0-8): ");
 	}
