@@ -1,7 +1,7 @@
 # Testkonzept – TicTacTest (Modul 450)
 
 **Projekt:** TicTacTest (TicTacToe-Spiel-Engine in Java)
-**Dokument-Version:** 1.1
+**Dokument-Version:** 1.2
 **Autor / Rolle:** Duarte Santos – Entwickler = Tester (bewertete Einzelarbeit),
 Kontakt: duarte.lavouras@lernende.bbw.ch
 **Auftraggeber / Projektleitung:** Dominik Berner (BBW, Modul 450)
@@ -18,6 +18,7 @@ die Quality Gates, Freigabe und Rollback. Umgebungen und Promotion-Ablauf stehen
 | 0.8 | 25.10.2026 | E2E-Testfälle, gefundene Fehler F-01 bis F-05, offene Risiken |
 | 0.9 | 02.12.2026 | Tests pro Umgebung (6.1), TZ-10 bis TZ-13, Quality Gates G1–G4, Fehlerklassifikation, Freigabe nach prod, Rollback, Kapazität (Auftrag 450-1) |
 | 1.0 | 14.12.2026 | Umgebungsprüfungen TZ-U01–U05, Spalte *Umsetzung in der Pipeline* in G1–G4, Abnahmeprotokolle unter `docs/abnahme/` (Auftrag 324-3) |
+| 1.2 | 15.12.2026 | Abnahme-Testsuite, von aussen nicht prüfbare Anforderungen, Reflexion, TZ-U04 für alle Umgebungen (Auftrag 450-2) |
 | 1.1 | 15.12.2026 | Zahlen aus `./gradlew clean check pitest` nachgeführt, F-05 behoben (E2E-10), F-06 aus dem abgelehnten Release 1.4.0, Freigabe- und Rollback-Regeln an die Pipeline angepasst |
 
 ## 1. Einleitung
@@ -58,7 +59,7 @@ Die Ziele sind nummeriert, damit die Testfälle (Abschnitt 7) darauf verweisen k
   - **TZ-U01:** Das Frontend verwendet Web-Konsole und Backend derselben Umgebung (`config.js` nur mit relativen Pfaden).
   - **TZ-U02:** Auf staging ist der Hinweis „STAGING“ eingeschaltet (nur staging).
   - **TZ-U03:** Auf prod gibt es keinen staging-Hinweis (nur prod).
-  - **TZ-U04:** Auf prod ist Port 22 von aussen nicht erreichbar (nur prod).
+  - **TZ-U04:** Port 22 (SSH) ist von aussen nicht erreichbar (staging und prod, Zugriff nur über SSM).
   - **TZ-U05:** Keine internen Informationen: keine Server-Version im Header und auf der Fehlerseite.
 - **TZ-12:** Neue Funktionen sind im Browser so bedienbar, wie sie gewünscht waren (Abnahme, Validierung).
 - **TZ-13:** prod verträgt die geforderte Anzahl gleichzeitiger Partien (Kapitel 15).
@@ -199,6 +200,17 @@ noch kein Test.
 | Werkzeuge | Gradle, JUnit, Pioneer, jqwik, PIT | GitHub Actions, gleiche Werkzeuge | `scripts/smoke.sh` (curl), `./gradlew environmentTest` (JUnit), Browser, k6 | `scripts/smoke.sh`, `./gradlew environmentTest` |
 | Testdaten (falls Rangliste) | beliebige Testdaten | nur erzeugte Testdaten, nach dem Lauf weg | nur Testdaten, **keine** echten Daten (Datenschutz) | **keine** Testdaten. Smoke-Test und Umgebungsprüfung lesen nur, spielen keine Partie |
 
+**Von aussen nicht prüfbar:** Die Umgebungsprüfungen sehen nur, was über HTTP und offene Ports sichtbar ist.
+
+| Anforderung | Warum nicht von aussen | Trotzdem abgesichert durch |
+|---|---|---|
+| das Spiel läuft als Benutzer `tictactest`, nicht als root | Prozess-Benutzer ist nicht sichtbar | `User=tictactest` in `setup.sh`, Review im PR. Bei Bedarf per SSM: `ps -o user= -C java` |
+| `-Xmx64m` und höchstens 5 Partien (`-m 5`) | Speicherlimit ist nicht sichtbar | `setup.sh`, Review. E2E-10 prüft das Verhalten mit wenig Speicher |
+| keine AWS-Keys auf der Instanz | Dateien auf der Instanz sind nicht sichtbar | `LabInstanceProfile` statt Keys, `setup.sh` enthält keine Secrets, Review |
+| gleiche Java- und ttyd-Version auf staging und prod | nach aussen nicht sichtbar | dasselbe Modul, feste ttyd-Version mit Prüfsumme, festes AMI |
+| Löschschutz auf prod | nur über die AWS-API sichtbar | `tofu plan` zeigt `disable_api_termination = true` |
+| State und Secrets nicht im Repository | betrifft das Repo, nicht die Umgebung | `.gitignore` (`*.tfstate`, `*.tfvars`), Review vor jedem Commit |
+
 **Fehler, die erst auf staging auffallen** (CI findet sie nicht, weil dort nur der Code getestet wird):
 1. `config.js` fehlt oder ist falsch → das Terminal bleibt leer („config.js fehlt“).
 2. nginx leitet den WebSocket `/tty/` nicht richtig weiter → die Seite lädt, aber man kann nicht spielen.
@@ -333,7 +345,7 @@ Nicht erfüllt: kein GitHub-Release. Tag löschen, Fehler beheben, neu taggen ([
 | Release hat **alle** Assets (JAR, `.sha256`, Frontend-Archiv), geprüft **vor** dem Deployment | TZ-10 | A | Deploy-Job (Lehre aus dem Fehlerfall 1.0.3) | technisch: `deploy-env.yml`, Job `gate`, Schritt *Release vollstaendig?* |
 | Prüfsumme der Assets stimmt | TZ-10 | A | `tictactest-deploy` auf der Instanz, SSM-Ausgabe | technisch: `sha256sum -c` auf der Instanz, `scripts/deploy.sh` scheitert sonst |
 | Smoke-Test: JAR startet auf der Instanz („where to put“), Backend- und Frontend-Version wie erwartet innerhalb 60 s, Frontend, `config.js` und Web-Konsole erreichbar | TZ-10 | A | `scripts/deploy.sh`, `scripts/smoke.sh`, Log im Lauf | technisch: Schritt *Smoke-Tests* |
-| Umgebungsprüfungen grün (TZ-U01–U05: eigene Web-Konsole, Hinweis „STAGING“, kein SSH auf prod, keine Server-Version) | TZ-11 | A | `./gradlew environmentTest`, Report als Artifact | technisch: Schritt *Umgebungspruefungen*, Artifact `environment-test-staging-X.Y.Z` |
+| Umgebungsprüfungen grün (TZ-U01–U05: eigene Web-Konsole, Hinweis „STAGING“, kein SSH, keine Server-Version) | TZ-11 | A | `./gradlew environmentTest`, Report als Artifact | technisch: Schritt *Umgebungspruefungen*, Artifact `environment-test-staging-X.Y.Z` |
 
 Nicht erfüllt: Lauf rot, die Version bekommt im GitHub-Release **keinen** Vermerk „G3 bestanden“ und ist damit kein
 Kandidat für prod. staging mit `deploy` zurück auf den letzten Kandidaten.
@@ -397,12 +409,43 @@ verbessern kann → freigeben und Issue. Behindert es das Spielen → nicht frei
 `**Entscheid:** abgelehnt`. Der Workflow `deploy` prüft beides für prod und bricht ab, auch bei einem manuellen Start. Der Tag bleibt, der Fix kommt mit einer
 neuen Version (Szenario B in [environments.md](environments.md#b--abgelehnter-release)).
 
+### Abnahme-Testsuite
+
+Diese Fälle laufen bei **jeder** Abnahme auf staging, im Browser. Sie decken ab, was die automatischen Tests nicht
+sehen: die Seite im Browser, das Spielen über den WebSocket und ob Texte verständlich sind.
+
+| ID | Testziel | Fall | Erwartet | Warum bei jeder Abnahme |
+|---|---|---|---|---|
+| A-01 | TZ-11, TZ-12 | Seite laden | Hinweis „STAGING“ sichtbar | verhindert Verwechslung mit prod |
+| A-02 | TZ-10 | Fusszeile lesen | Backend- und Frontend-Version wie erwartet | `smoke.sh` prüft nur die Dateien, nicht die Anzeige im Browser (JavaScript) |
+| A-03 | TZ-09, TZ-12 | `abc`, dann `9` eingeben | Meldung nennt „(0-8)“, Spiel läuft weiter | Verständlichkeit prüft nur ein Mensch (F-06 war für die Tests unsichtbar) |
+| A-04 | TZ-09 | Partie `3, 4, 5` | „winner is: CROSS“ | ganzes Spiel über nginx, ttyd und WebSocket |
+| A-05 | TZ-09 | Partie `1, 3, 4, 6, 8` | „it's a draw!“ | zweites Spielende, Brett voll |
+| A-06 | TZ-12 | neue Funktion laut `CHANGELOG.md` | entspricht dem Wunsch | Validierung, der einzige Fall, der pro Release anders ist |
+
+Nicht in der Suite: was CI und Pipeline schon automatisch prüfen (Spiel-Logik, Versionen per HTTP, Ports) und der
+Lasttest (Kapitel 15). Die Protokolle 1.3.0–1.7.0 entstanden vor dieser Festlegung und nummerieren die Fälle noch
+anders, decken sie aber ab.
+
 **Meine Realität als Einzelperson:** Ich bin alle Rollen. Umsetzbar: alle automatischen Kriterien, Testprotokoll,
 Environment `prod` mit Freigabe-Knopf. Nicht umsetzbar: echte Vier-Augen-Freigabe, Beta-Test, unabhängige
 Abnahme. Verloren geht der fremde Blick: Ich teste, was ich mir gedacht habe, nicht was andere tun. Umgang: Ich
 halte mich trotzdem an das Testprotokoll und gebe erst frei, wenn die Abnahme auf staging bestanden und das Protokoll
 auf main ist (das erzwingt der Job `gate`). Bei grösseren Änderungen lasse ich eine Kollegin oder einen Kollegen aus
 der Klasse kurz auf staging spielen.
+
+### Reflexion zur Abnahme
+
+- **Dauer:** ca. 10–15 Minuten pro Release (Seite laden, zwei Partien, ungültige Eingaben, Screenshots, Protokoll).
+  Automatisieren könnte man A-01, A-02, A-04 und A-05 mit einem Browser-Test (z.B. Playwright). Manuell bleiben
+  sollte A-03 und A-06: Ob ein Text verständlich ist oder eine Funktion dem Wunsch entspricht, ist ein Urteil.
+- **Wer nimmt ab?** Besser jemand anderes als die Person, die den Release gebaut hat. Wer den Code geschrieben hat,
+  prüft, was er sich gedacht hat, und übersieht eigene Denkfehler (wie „1-9“ in F-06). Als Einzelperson fehlt dieser
+  fremde Blick, dazu siehe oben.
+- **Tests auf prod:** Smoke-Tests und Umgebungsprüfungen lesen nur (HTTP-GET, Verbindungsversuch auf Port 22). Sie
+  öffnen keinen WebSocket, starten also keine Partie und belegen keinen der 5 Plätze. Das Risiko ist klein: kurze
+  Timeouts, keine Last, keine Daten. Die Grenze: auf prod nichts schreiben, nicht spielen, keine Last (Lasttest nur
+  auf staging), keine Fehler provozieren.
 
 ## 14. Rollback
 

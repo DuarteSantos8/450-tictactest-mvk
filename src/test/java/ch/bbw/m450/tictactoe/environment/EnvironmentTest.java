@@ -62,9 +62,8 @@ class EnvironmentTest implements WithAssertions {
 	}
 
 	@Test
-	@DisplayName("TZ-U04: Auf prod ist Port 22 (SSH) von aussen nicht erreichbar")
-	void prodHasNoSsh() {
-		Assumptions.assumeTrue("prod".equals(ENVIRONMENT), "gilt nur fuer prod");
+	@DisplayName("TZ-U04: Port 22 (SSH) ist von aussen nicht erreichbar")
+	void noSshFromOutside() {
 		var host = URI.create(APP_URL).getHost();
 
 		assertThatThrownBy(() -> {
