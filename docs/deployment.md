@@ -383,7 +383,7 @@ Actions → deploy → Version + prod ──► deploy-env.yml (prod)
 |---|---|
 | Push auf main deployt nichts | Nur `release.yml` (Tag `v*`) und `deploy.yml` (von Hand) rufen `deploy-env.yml` auf. `build.yml` deployt nie. |
 | Jeder Release landet automatisch auf staging | Job `staging` in `release.yml` |
-| prod nur nach den Gates und der Freigabe | Job `gate` (vor der Freigabe) und Environment `prod` mit Required Reviewer. Ist ein Gate rot, wird die Freigabe gar nicht erst angefragt. Gates im Detail: [TESTING.md, Kapitel 11](TESTING.md#11-quality-gates). |
+| prod nur nach den Gates und der Freigabe | Job `gate` (vor der Freigabe) und Environment `prod` mit Required Reviewer. Ist ein Gate im Job `gate` rot, wird die Freigabe gar nicht erst angefragt. Nur die Prüfung „Hotfixes enthalten bzw. Rollback erlaubt“ (Teil von G4) läuft erst nach der Freigabe im Deploy-Job, weil es die laufende Version auf prod braucht. Gates im Detail: [TESTING.md, Kapitel 11](TESTING.md#11-quality-gates). |
 | prod erhält dieselben Artefakte | Gebaut wird nur im Job `release`. Beide Umgebungen laden dasselbe Asset vom GitHub-Release und prüfen dieselbe `.sha256`. |
 | nichts fest verdrahtet | `INSTANCE_ID` und `APP_URL` aus dem Environment, der Job wählt nur `environment: <name>` |
 | Änderungserkennung pro Umgebung | `scripts/changes.sh backend\|frontend <läuft> <neu>`: die laufende Version kommt aus `APP_URL/backend/version.txt` bzw. `APP_URL/version.txt`. Unbekannte Version (neue Instanz) → alles deployen. |
@@ -514,7 +514,7 @@ gelassen (Schritt *Hotfixes enthalten*).
 - Die Änderungserkennung gegen die **laufende** Version war entscheidend: In Fall 2 hätte ein Vergleich mit dem
   vorherigen Tag (`v1.4.0`) nur das Frontend nach prod gebracht.
 - Die Gates vor der Freigabe sparen dem Release Manager Arbeit: Ein abgelehnter oder nicht geprüfter Release
-  erscheint gar nicht erst als „Review deployments“.
+  erscheint gar nicht erst als „Review deployments“. Nur die Prüfung „Hotfixes enthalten bzw. Rollback erlaubt“ läuft nach der Freigabe (siehe oben).
 - Die Lab-Session lief zwischen Fall 4 und dem Hotfix-Tag ab. Nichts ging kaputt: Die Instanzen starteten mit
   denselben IPs und Versionen, nach dem Erneuern der Secrets ging es weiter.
 - Ein Regressionstest muss die Bedingungen der Umgebung nachbilden: F-05 trat mit viel Speicher (Test-JVM) gar

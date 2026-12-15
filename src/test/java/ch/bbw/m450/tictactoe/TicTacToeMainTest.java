@@ -113,10 +113,12 @@ class TicTacToeMainTest implements WithAssertions {
 
 	@Test
 	@StdIo({ "3", "4", "5" })
-	void mainGreetsThePlayerFirst(StdOut out) {
+	void mainGreetsThePlayerAndCrossWins(StdOut out) {
 		TicTacToeMain.main(new String[0]);
 
-		assertThat(out.capturedString()).startsWith("Welcome to TicTacTest! You play X against the computer (O). Fields are numbered 0-8.\n");
+		assertThat(withoutColors(out.capturedString()))
+				.startsWith("Welcome to TicTacTest! You play X against the computer (O). Fields are numbered 0-8.\n")
+				.contains("...and the winner is: CROSS");
 	}
 
 	@Test
