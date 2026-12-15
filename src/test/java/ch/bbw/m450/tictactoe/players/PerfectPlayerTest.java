@@ -31,6 +31,16 @@ class PerfectPlayerTest implements WithAssertions {
 		assertThat(perfectPlayer.play(toBoard(pattern), Stone.CIRCLE)).isEqualTo(expectedMove);
 	}
 
+	// O could also block X and win later, but a win right now is better than a win later
+	@ParameterizedTest(name = "\"{0}\" -> O wins at once with {1}")
+	@CsvSource({
+			"XOX .O. X.., 7",
+			"XO. XOX ..., 7",
+			"XXO .O. .X., 6" })
+	void winsAtOnceInsteadOfLater(String pattern, int expectedMove) {
+		assertThat(perfectPlayer.play(toBoard(pattern), Stone.CIRCLE)).isEqualTo(expectedMove);
+	}
+
 	@Test
 	void takesTheFirstFieldWhenAllMovesAreEquallyGood() {
 		// on an empty board every move leads to a draw, so the first free field is chosen

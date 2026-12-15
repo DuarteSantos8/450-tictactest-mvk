@@ -6,6 +6,7 @@ import ch.bbw.m450.tictactoe.TicTacToePlayer;
 /**
  * Perfect player using the minimax algorithm: it tries every possible move until the end of the
  * game and picks the best one. It never loses, against a perfect opponent it's always a draw.
+ * A win with fewer moves scores higher, so it wins at once when it can.
  */
 public class PerfectPlayer implements TicTacToePlayer {
 
@@ -16,7 +17,7 @@ public class PerfectPlayer implements TicTacToePlayer {
 		for (var i = 0; i < TicTacToeMain.BOARD_SIZE; i++) {
 			if (board[i] == null) {
 				board[i] = colorToPlay; // try the move
-				var score = -minimax(board, colorToPlay.opponent());
+				var score = -minimax(board, colorToPlay.opponent(), 1);
 				board[i] = null; // undo the move
 				if (score > bestScore) {
 					bestScore = score;
@@ -31,17 +32,19 @@ public class PerfectPlayer implements TicTacToePlayer {
 	}
 
 	/**
-	 * @return the score of the board from the view of colorToPlay: 1 = win, 0 = draw, -1 = loss
+	 * @param depth number of moves played since the move of the perfect player (1 = its own move)
+	 * @return the score of the board from the view of colorToPlay: positive = win, 0 = draw,
+	 *         negative = loss. The earlier the win (smaller depth), the higher the score.
 	 */
-	private int minimax(Stone[] board, Stone colorToPlay) {
+	private int minimax(Stone[] board, Stone colorToPlay, int depth) {
 		if (TicTacToeMain.isWin(board, colorToPlay.opponent())) {
-			return -1; // the opponent has just won with the last move
+			return depth - 10; // the opponent has just won with the last move, an early loss is the worst
 		}
 		var bestScore = Integer.MIN_VALUE;
 		for (var i = 0; i < TicTacToeMain.BOARD_SIZE; i++) {
 			if (board[i] == null) {
 				board[i] = colorToPlay;
-				bestScore = Math.max(bestScore, -minimax(board, colorToPlay.opponent()));
+				bestScore = Math.max(bestScore, -minimax(board, colorToPlay.opponent(), depth + 1));
 				board[i] = null;
 			}
 		}
